@@ -1,40 +1,40 @@
 # Smite Track
 
-Overlay pour **Smite 2** : affiche sous chaque portrait du HUD le **rang**, le **SR**, la **plateforme** et les **groupes** des 10 joueurs de ta partie, plus une **estimation du SR** gagné / perdu et l'**historique de tes 5 dernières parties**.
+Overlay for **Smite 2**: shows the **rank**, **SR**, **platform** and **party** of all 10 players under the HUD portraits, plus an **estimated SR gain / loss** and your **last 5 games**.
 
-Les données viennent du « live match » de [SmiteSource](https://smitesource.com), lu par l'appli comme tu le ferais dans ton navigateur. L'appli ne touche pas au jeu (aucune lecture de la mémoire de Smite 2) : c'est juste une fenêtre transparente par-dessus.
+Data comes from the [SmiteSource](https://smitesource.com) live match page, read by the app the same way you would in your browser. The app never touches the game (no memory reading): it's just a transparent window on top of it.
 
-> Projet perso de fan, **sans aucun lien avec Hi-Rez Studios ni avec SmiteSource**. Smite et les visuels des dieux appartiennent à Hi-Rez Studios.
+> Fan project, **not affiliated with Hi-Rez Studios or SmiteSource**. Smite and the god artwork belong to Hi-Rez Studios.
 
-## Installation (Windows)
+## Install (Windows)
 
-1. Télécharge le zip de la dernière version dans **[Releases](../../releases)** (ou *Code > Download ZIP*).
-2. Installe [Node.js](https://nodejs.org) (version LTS).
-3. Dézippe le dossier où tu veux, puis double-clic sur **`INSTALLER.bat`** (télécharge Electron, ~110 Mo).
-4. Lance **Smite Track** depuis le menu Démarrer, colle le lien de ton profil SmiteSource, et lance Smite 2 en **plein écran fenêtré**.
+1. Download the zip from the latest **[Release](../../releases)**.
+2. Install [Node.js](https://nodejs.org) (LTS).
+3. Unzip the folder anywhere, then double-click **`INSTALLER.bat`** (downloads Electron, ~110 MB).
+4. Start **Smite Track** from the Start menu, paste the link to your SmiteSource profile, and run Smite 2 in **borderless windowed** mode.
 
-## Raccourcis
+## Hotkeys
 
-| Touches | Action |
+| Keys | Action |
 |---|---|
-| `Ctrl+Shift+F10` | Tout afficher / masquer |
-| `Ctrl+Shift+F8` | Badges seuls |
-| `Ctrl+Shift+F9` | Historique seul |
-| `Ctrl+Shift+F11` | Mode édition : déplacer / redimensionner les blocs à la souris |
+| `Ctrl+Shift+F10` | Show / hide everything |
+| `Ctrl+Shift+F8` | Badges only |
+| `Ctrl+Shift+F9` | History only |
+| `Ctrl+Shift+F11` | Edit mode: move / resize blocks with the mouse |
 
-Tous modifiables dans **Réglages > Raccourci**.
+All of them can be changed in **Settings > Hotkey**.
 
-## Fonctionnalités
+## Features
 
-- Badges en verre sous les portraits : rang, SR, plateforme, couleur par groupe (G1, G2…)
-- Estimation du SR gagné / perdu selon ton SR et l'écart de SR entre les deux équipes
-- Historique des 5 dernières parties (bandeau, carré ou colonne)
-- Masquage automatique, animations, opacité, taille, couleurs
-- Plusieurs comptes, français / English / español
-- Veille : ne contacte pas SmiteSource tant que Smite 2 n'est pas lancé
+- Glass badges under the portraits: rank, SR, platform, one color per party (G1, G2…)
+- Estimated SR gain / loss, based on your SR and the SR gap between the two teams
+- Last 5 games history (strip, square or column layout)
+- Auto-hide, animations, opacity, size, colors
+- Multiple accounts, English / français / español
+- Sleep mode: no requests to SmiteSource while Smite 2 isn't running
 
-Plus de détails dans [LISEZ-MOI.txt](LISEZ-MOI.txt).
+More details (in French) in [LISEZ-MOI.txt](LISEZ-MOI.txt).
 
-## Mise à jour
+## Updating
 
-Télécharge la nouvelle version et remplace les fichiers **en gardant ton `config.json`** (tes réglages et tes comptes).
+Download the new release and replace the files, **keeping your `config.json`** (your settings and accounts).
