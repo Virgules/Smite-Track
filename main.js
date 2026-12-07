@@ -1184,6 +1184,8 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.whenReady().then(() => {
     if (process.platform === 'win32') app.setAppUserModelId('Smite Track');
+    // Premier lancement : langue de Windows (français / español), sinon anglais
+    if (!config.lang) { const l = String(app.getLocale() || '').slice(0, 2).toLowerCase(); config.lang = ['fr', 'es'].includes(l) ? l : 'en'; saveConfig(); }
     createOverlay();
     createScraper();
     createMatcher();

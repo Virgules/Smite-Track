@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 if not exist "node_modules\electron\dist\electron.exe" (
-  echo Lance d'abord INSTALLER.bat
+  echo Run INSTALLER.bat first.
   pause
   exit /b 1
 )

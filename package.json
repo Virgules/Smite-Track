@@ -1,8 +1,8 @@
-{
+﻿{
   "name": "smite-track",
   "productName": "Smite Track",
-  "version": "2.0.0",
-  "description": "Overlay transparent qui affiche le rang, la plateforme et les groupes des joueurs de ta partie Smite 2 (données SmiteSource).",
+  "version": "2.0.1",
+  "description": "Smite 2 overlay: rank, SR, platform and party of every player under the HUD portraits (SmiteSource data).",
   "main": "main.js",
   "private": true,
   "scripts": {

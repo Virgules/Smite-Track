@@ -33,7 +33,7 @@ All of them can be changed in **Settings > Hotkey**.
 - Multiple accounts, English / français / español
 - Sleep mode: no requests to SmiteSource while Smite 2 isn't running
 
-More details (in French) in [LISEZ-MOI.txt](LISEZ-MOI.txt).
+More details in [README.txt](README.txt) (also included in the zip).
 
 ## Updating
 
