@@ -1,0 +1,7 @@
+# Installé par INSTALLER.bat (Electron, ~110 Mo)
+node_modules/
+
+# Réglages et journal de chaque utilisateur : jamais dans le dépôt
+config.json
+debug-log.txt
+*.log

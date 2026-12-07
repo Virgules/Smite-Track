@@ -1,0 +1,14 @@
+{
+  "name": "smite-track",
+  "productName": "Smite Track",
+  "version": "2.0.0",
+  "description": "Overlay transparent qui affiche le rang, la plateforme et les groupes des joueurs de ta partie Smite 2 (données SmiteSource).",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.6.0"
+  }
+}

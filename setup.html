@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: file: https:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Smite Track</title>
+<style>
+  :root {
+    --accent: #e0102f;
+    --bg: #0b0b0e;
+    --side: #101014;
+    --card: rgba(255,255,255,.035);
+    --line: rgba(255,255,255,.08);
+    --text: #eeeaf0;
+    --muted: #8e8a96;
+    --ok: #3ddc97;
+    --warn: #ffb347;
+    --err: #ff5d5d;
+    --ease: cubic-bezier(.2,.9,.3,1);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; background: transparent; color: var(--text);
+    font-family: "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif; font-size: 13px;
+    user-select: none;
+  }
+  .win {
+    position: absolute; inset: 10px; border-radius: 16px; overflow: hidden;
+    background:
+      radial-gradient(90% 60% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+      radial-gradient(60% 50% at 0% 100%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%),
+      var(--bg);
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, rgba(255,255,255,.08));
+    box-shadow: 0 14px 40px rgba(0,0,0,.65);
+    display: grid; grid-template-columns: 176px minmax(0,1fr);
+    animation: winIn .45s var(--ease);
+  }
+  @keyframes winIn { from { opacity: 0; transform: scale(.96) translateY(8px); } }
+  body.max .win { inset: 0; border-radius: 0; border: 0; }
+  body.max .page { padding-left: max(40px, calc((100% - 860px) / 2)); padding-right: max(40px, calc((100% - 860px) / 2)); padding-top: 24px; }
+
+  /* --- barre latérale --- */
+  .side { background: rgba(0,0,0,.28); border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 10px; -webkit-app-region: drag; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 2px 6px 16px; }
+  .logo { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 50%, transparent); }
+  .brand b { display: block; font-size: 14px; letter-spacing: .2px; }
+  .brand small { color: var(--muted); font-size: 11px; }
+  .nav { -webkit-app-region: no-drag; display: flex; flex-direction: column; gap: 2px; position: relative; }
+  .nav button {
+    all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px;
+    padding: 9px 11px; border-radius: 9px; color: var(--muted); position: relative; z-index: 1;
+    transition: color .2s;
+  }
+  .nav button:hover { color: var(--text); }
+  .nav button.on { color: #fff; }
+  .nav svg { width: 17px; height: 17px; flex: none; }
+  .pill { position: absolute; left: 0; right: 0; height: 36px; border-radius: 9px; z-index: 0;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 6%, transparent));
+    box-shadow: inset 2px 0 0 var(--accent); transition: transform .35s var(--ease); }
+  .side .grow { flex: 1; }
+  .live { -webkit-app-region: no-drag; display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 11.5px; line-height: 1.3; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .live.complete .dot { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  .live.waiting .dot, .live.partial .dot { background: var(--warn); animation: pulse 1.4s infinite; }
+  .live.captcha .dot, .live.error .dot { background: var(--err); }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  /* --- contenu --- */
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .top { -webkit-app-region: drag; display: flex; justify-content: flex-end; gap: 2px; padding: 8px 8px 0; }
+  .tb { all: unset; -webkit-app-region: no-drag; width: 30px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); cursor: pointer; transition: background .15s, color .15s; }
+  .tb:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .tb.x:hover { background: var(--err); }
+  .pages { flex: 1; position: relative; overflow: hidden; }
+  .page { position: absolute; inset: 0; padding: 2px 22px 12px; overflow-y: auto; display: none; }
+  .page.on { display: block; animation: pageIn .35s var(--ease); }
+  @keyframes pageIn { from { opacity: 0; transform: translateX(14px); } }
+  .page::-webkit-scrollbar { width: 6px; }
+  .page::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 3px; }
+  h2 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 12px; }
+  .sec { font-size: 11px; color: var(--muted); letter-spacing: .6px; text-transform: uppercase; margin: 16px 0 8px; font-weight: 600; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; transition: border-color .2s, background .2s, transform .2s; }
+  .card .lbl { flex: 1; min-width: 0; }
+  .card .lbl small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+
+  input[type=text] {
+    width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: rgba(0,0,0,.35); color: var(--text); font: inherit; outline: none; user-select: text;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  input[type=text]:focus { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+  input.bad { border-color: var(--err); }
+  .row { display: flex; gap: 8px; }
+  .hint { font-size: 11.5px; color: var(--muted); min-height: 16px; margin-top: 6px; }
+  .hint.bad { color: var(--err); } .hint.good { color: var(--ok); }
+
+  .btn { all: unset; cursor: pointer; padding: 9px 16px; border-radius: 10px; font-weight: 600; text-align: center; white-space: nowrap; transition: filter .15s, transform .1s, background .2s; }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 85%, white), var(--accent)); color: #fff; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent); }
+  .btn.primary:hover { filter: brightness(1.1); }
+  .btn.primary[aria-disabled=true] { filter: grayscale(.8) brightness(.55); cursor: default; box-shadow: none; }
+  .btn.ghost { background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+  .btn.ghost:hover { background: rgba(255,255,255,.1); }
+  .btn.small { padding: 6px 11px; font-size: 12px; }
+
+  /* comptes */
+  .acc { cursor: pointer; animation: itemIn .4s var(--ease) backwards; }
+  .acc:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); transform: translateX(2px); }
+  .acc.on { border-color: var(--accent); background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, transparent), var(--card) 70%); }
+  @keyframes itemIn { from { opacity: 0; transform: translateY(6px); } }
+  .av { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; background: color-mix(in srgb, var(--accent) 20%, #1a1a20); color: #fff; flex: none; }
+  .acc .id { font-family: Consolas, monospace; font-size: 10.5px; color: var(--muted); }
+  .tag { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 20px; background: var(--accent); color: #fff; }
+  .use { font-size: 11.5px; color: var(--muted); opacity: 0; transition: opacity .2s; }
+  .acc:hover .use { opacity: 1; }
+  .del { all: unset; cursor: pointer; width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; color: var(--muted); }
+  .del:hover { background: rgba(255,93,93,.15); color: var(--err); }
+  .empty { color: var(--muted); font-size: 12px; padding: 6px 2px; }
+
+  /* interrupteur */
+  .sw { position: relative; width: 38px; height: 22px; flex: none; cursor: pointer; }
+  .sw input { display: none; }
+  .sw span { position: absolute; inset: 0; border-radius: 22px; background: rgba(255,255,255,.14); transition: background .25s; }
+  .sw span::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .25s var(--ease); box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .sw input:checked + span { background: var(--accent); }
+  .sw input:checked + span::after { transform: translateX(16px); }
+
+  /* curseur */
+  .rng { display: flex; align-items: center; gap: 10px; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 140px; height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), rgba(255,255,255,.14) var(--p, 50%)); outline: none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); cursor: pointer; transition: transform .15s; }
+  input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+  .val { min-width: 54px; text-align: right; font-variant-numeric: tabular-nums; color: #fff; }
+
+  /* couleurs */
+  .colors { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+  .c { width: 24px; height: 24px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; box-shadow: inset 0 0 0 2px var(--bg); transition: transform .15s; }
+  .c:hover { transform: scale(1.12); }
+  .c.on { border-color: #fff; }
+  .custom { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px dashed rgba(255,255,255,.35); display: grid; place-items: center; color: var(--muted); overflow: hidden; cursor: pointer; }
+  .custom input { position: absolute; inset: -6px; opacity: 0; cursor: pointer; }
+
+  /* couleurs de groupe */
+  .gcs { display: flex; gap: 6px; }
+  .gc { position: relative; width: 34px; height: 24px; border-radius: 6px; display: grid; place-items: center; font-size: 10.5px; font-weight: 800; color: #0a0a0a; cursor: pointer; overflow: hidden; transition: transform .15s, box-shadow .2s; box-shadow: 0 0 8px color-mix(in srgb, var(--g) 45%, transparent); background: var(--g); }
+  .gc:hover { transform: translateY(-2px) scale(1.06); }
+  .gc input { position: absolute; inset: -8px; opacity: 0; cursor: pointer; }
+  #gcCard.off, #estAllCard.off { opacity: .4; pointer-events: none; }
+
+  /* aperçu badge (même style que l'overlay) */
+  .preview { height: 112px; border-radius: 12px; margin-bottom: 8px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: radial-gradient(circle at 25% 35%, #5a432c, transparent 50%), radial-gradient(circle at 75% 70%, #2d4630, transparent 55%), radial-gradient(circle at 60% 15%, #6a2a22, transparent 40%), #1b1510;
+    border: 1px solid var(--line); }
+  .pb { --op: .9; position: relative; width: 94px; padding: 5px 6px; border-radius: 10px; text-align: center; overflow: hidden; color: #fff;
+    background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.02)), rgba(12,12,16,.72);
+    border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 6px 18px rgba(0,0,0,.45); opacity: var(--op); transform-origin: center; }
+  .pb::before { content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .pb .t { font-size: 12px; font-weight: 700; display: flex; gap: 4px; align-items: center; justify-content: center; }
+  .pb .t img { width: 20px; height: 20px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.9)); }
+  .pb .s { font-size: 15px; font-weight: 700; }
+  .pb .s small { font-size: 9px; color: color-mix(in srgb, var(--accent) 70%, white); margin-left: 2px; }
+  .pb .est { font-size: 10.5px; font-weight: 700; } .pb .est .up { color: #4ade80; } .pb .est .dn { color: #f87171; } .pb .est i { font-style: normal; color: rgba(255,255,255,.35); margin: 0 3px; }
+  .pb .l2 { display: flex; gap: 3px; justify-content: center; margin-top: 3px; }
+  .pb .pl { font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,.12); }
+  .pb .g { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 4px; color: #0a0a0a; }
+  .pb .bar { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
+  .pb .tm { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,.08); }
+  .pb .tm i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
+  .preview.play .pb { animation: pbIn .5s var(--ease) backwards; }
+  .preview.play .pb:nth-child(2) { animation-delay: .07s; }
+  .preview.play .tm i { animation: drain var(--dur, 10s) linear forwards; }
+  @keyframes pbIn { from { opacity: 0; transform: translateY(-10px) scale(.94); } }
+  @keyframes drain { to { transform: scaleX(0); } }
+  .replay { position: absolute; right: 8px; bottom: 8px; }
+
+  /* raccourci */
+  .keys { display: flex; gap: 5px; align-items: center; min-height: 30px; }
+  kbd { font-family: inherit; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 7px; background: linear-gradient(180deg, #2a2a32, #1d1d23); border: 1px solid rgba(255,255,255,.12); border-bottom-width: 3px; animation: keyIn .25s var(--ease) backwards; }
+  @keyframes keyIn { from { opacity: 0; transform: translateY(-4px); } }
+  .capture { cursor: pointer; justify-content: center; min-height: 78px; border-style: dashed; flex-direction: column; gap: 6px; }
+  .capture:hover { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
+  .capture.rec { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); animation: recPulse 1.4s infinite; }
+  @keyframes recPulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 15%, transparent); } }
+  .capture small { color: var(--muted); }
+  .hkl { display: flex; flex-direction: column; gap: 8px; }
+  .hkr { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px; padding: 10px 12px; animation: pbIn .4s var(--ease) backwards; }
+  .hkr .lbl small { display: block; }
+  .hkr .cap {
+    cursor: pointer; min-width: 190px; min-height: 36px; display: flex; align-items: center; justify-content: center; gap: 5px;
+    padding: 4px 10px; border-radius: 10px; border: 1px dashed rgba(255,255,255,.18); transition: border-color .15s, background .15s;
+  }
+  .hkr .cap:hover { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+  .hkr .cap.rec { border-style: solid; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); animation: recPulse 1.4s infinite; }
+  .hkr .cap .none, .hkr .cap .wait { color: var(--muted); font-size: 12px; }
+  .hkr .x { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; cursor: pointer; color: var(--muted); }
+  .hkr .x:hover { background: rgba(255,255,255,.07); color: #fff; }
+  .hkr.flash { animation: hkFlash .6s ease; }
+  @keyframes hkFlash { 30% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); } }
+
+  /* langue */
+  .langs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .lang { cursor: pointer; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .lang b { font-size: 14px; }
+  .lang small { color: var(--muted); }
+  .lang.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+  /* à propos */
+  .about { display: flex; flex-direction: column; align-items: center; text-align: center; padding-top: 6px; }
+  .ring { position: relative; width: 92px; height: 92px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 12px; animation: float 4s ease-in-out infinite; }
+  .ring::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: conic-gradient(from 0deg, var(--accent), transparent 35%, color-mix(in srgb, var(--accent) 60%, white) 55%, transparent 80%, var(--accent)); animation: spin 4s linear infinite; }
+  .ring::after { content: ''; position: absolute; inset: -18px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 30%, transparent), transparent 65%); z-index: -1; animation: glow 3s ease-in-out infinite; }
+  .ring img { position: relative; width: 86px; height: 86px; border-radius: 50%; object-fit: cover; border: 3px solid var(--bg); cursor: pointer; transition: transform .3s var(--ease); }
+  .ring img:hover { transform: rotate(-8deg) scale(1.05); }
+  .ring img.boop { animation: boop .5s var(--ease); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes glow { 50% { opacity: .45; transform: scale(.92); } }
+  @keyframes float { 50% { transform: translateY(-4px); } }
+  @keyframes boop { 30% { transform: scale(.88) rotate(6deg); } 70% { transform: scale(1.1) rotate(-4deg); } }
+  .about h2 { font-size: 22px; margin: 0; }
+  .about .tagl { color: var(--muted); margin: 4px 0 10px; }
+  .pills { display: flex; gap: 6px; justify-content: center; margin-bottom: 18px; }
+  .vp { font-size: 11px; padding: 3px 10px; border-radius: 20px; background: rgba(255,255,255,.06); border: 1px solid var(--line); display: inline-flex; align-items: center; gap: 6px; }
+  .vp .dot { width: 6px; height: 6px; }
+  .acts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .act { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 14px 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 12px; transition: transform .2s var(--ease), border-color .2s, background .2s; animation: itemIn .45s var(--ease) backwards; }
+  .act:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--card)); }
+  .act:active { transform: scale(.97); }
+  .act svg { width: 22px; height: 22px; color: color-mix(in srgb, var(--accent) 70%, white); transition: transform .3s var(--ease); }
+  .act:hover svg { transform: scale(1.12); }
+  .act.spin svg { animation: spin .8s var(--ease); }
+  .act.danger svg { color: var(--err); }
+  .note { margin-top: 16px; font-size: 11.5px; color: var(--muted); line-height: 1.5; max-width: 460px; }
+
+  .foot { display: flex; justify-content: space-between; gap: 10px; padding: 9px 22px 11px; border-top: 1px solid var(--line); font-size: 10.5px; color: #6f6b76; }
+  .toast { position: absolute; left: 50%; bottom: 46px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #1d1d23; border: 1px solid var(--line); padding: 8px 14px; border-radius: 10px; font-size: 12px; transition: all .3s var(--ease); box-shadow: 0 8px 20px rgba(0,0,0,.5); }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+<div class="win">
+  <aside class="side">
+    <div class="brand"><img class="logo" src="icon.png" alt=""><div><b>Smite Track</b><small data-t="tagline"></small></div></div>
+    <nav class="nav" id="nav">
+      <div class="pill" id="pill"></div>
+      <button data-p="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c2 .7 3.2 2.4 3.5 5.2"/></svg><span data-t="nav.accounts"></span></button>
+      <button data-p="overlay"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2.5"/><rect x="6" y="7" width="5" height="4" rx="1"/><rect x="13" y="7" width="5" height="4" rx="1"/></svg><span data-t="nav.overlay"></span></button>
+      <button data-p="hotkey"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg><span data-t="nav.hotkey"></span></button>
+      <button data-p="lang"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg><span data-t="nav.lang"></span></button>
+      <button data-p="about"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/></svg><span data-t="nav.about"></span></button>
+    </nav>
+    <div class="grow"></div>
+    <div class="live" id="live"><span class="dot"></span><span id="liveTxt">…</span></div>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <button class="tb" id="min" aria-label="—"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.4"/></svg></button>
+      <button class="tb" id="max" aria-label="□"><svg width="12" height="12" viewBox="0 0 12 12" id="maxIco"><rect x="2" y="2" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg></button>
+      <button class="tb x" id="close" aria-label="✕"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" stroke-width="1.4"/></svg></button>
+    </div>
+    <div class="pages">
+      <!-- Comptes -->
+      <section class="page" id="p-accounts">
+        <h2 data-t="acc.title"></h2>
+        <p class="sub" data-t="acc.sub"></p>
+        <div class="row"><input type="text" id="url" spellcheck="false" autocomplete="off" placeholder="https://smitesource.com/player/…"><span class="btn primary" id="add" aria-disabled="true" data-t="acc.follow"></span></div>
+        <div class="row" style="margin-top:8px"><input type="text" id="name" spellcheck="false" autocomplete="off"></div>
+        <div class="hint" id="hint"></div>
+        <div class="sec" data-t="acc.list"></div>
+        <div id="profiles"></div>
+        <div style="margin-top:10px"><span class="btn ghost small" id="openSource" data-t="acc.open"></span></div>
+      </section>
+
+      <!-- Overlay -->
+      <section class="page" id="p-overlay">
+        <h2 data-t="ov.title"></h2>
+        <p class="sub" data-t="ov.sub"></p>
+        <div class="preview" id="preview">
+          <div class="pb"><div class="bar" style="background:var(--g1)"></div><div class="t"><img src="https://cdn.smitesource.com/SeasonRankArt/t_FE_SeasonRank_Deity.png" alt="">Deity</div><div class="s">7 444<small>SR</small></div><div class="est" id="pvEst"><span class="up">+56</span><i>/</i><span class="dn">−63</span></div><div class="l2"><span class="pl">STEAM</span><span class="g" style="background:var(--g1)">G1</span></div><div class="tm"><i></i></div></div>
+          <div class="pb"><div class="bar" style="background:var(--g1)"></div><div class="t"><img src="https://cdn.smitesource.com/SeasonRankArt/t_FE_SeasonRank_Obsidian.png" alt="">Obsidian</div><div class="s">3 874<small>SR</small></div><div class="l2"><span class="pl">PS</span><span class="g" style="background:var(--g1)">G1</span></div><div class="tm"><i></i></div></div>
+          <div class="pb"><div class="t"><img src="https://cdn.smitesource.com/SeasonRankArt/t_FE_SeasonRank_Diamond.png" alt="">Diamond</div><div class="s">3 214<small>SR</small></div><div class="l2"><span class="pl">EPIC</span></div><div class="tm"><i></i></div></div>
+          <span class="btn ghost small replay" id="replay" data-t="ov.replay"></span>
+        </div>
+        <div class="card"><div class="lbl"><span data-t="ov.autohide"></span><small data-t="ov.autohideSub"></small></div><div class="rng"><input type="range" id="autoHide" min="0" max="60" step="5"><span class="val" id="autoHideV"></span></div></div>
+        <div class="card"><div class="lbl"><span data-t="ov.sleep"></span><small data-t="ov.sleepSub"></small></div><label class="sw"><input type="checkbox" id="sleepWhenGameClosed"><span></span></label></div>
+        <div class="card"><div class="lbl" data-t="ov.anim"></div><label class="sw"><input type="checkbox" id="animations"><span></span></label></div>
+        <div class="card"><div class="lbl" data-t="ov.opacity"></div><div class="rng"><input type="range" id="opacity" min="40" max="100" step="5"><span class="val" id="opacityV"></span></div></div>
+        <div class="card"><div class="lbl" data-t="ov.size"></div><div class="rng"><input type="range" id="scale" min="70" max="140" step="5"><span class="val" id="scaleV"></span></div></div>
+        <div class="card"><div class="lbl" data-t="ov.color"></div><div class="colors" id="colors"><label class="custom" title="+">+<input type="color" id="customColor"></label></div></div>
+        <div class="card"><div class="lbl"><span data-t="ov.groups"></span><small data-t="ov.groupsSub"></small></div><label class="sw"><input type="checkbox" id="showParty"><span></span></label></div>
+        <div class="card" id="gcCard"><div class="lbl"><span data-t="ov.gcolors"></span><small data-t="ov.gcolorsSub"></small></div><div class="gcs" id="gcs"></div><span class="btn ghost small" id="gcReset" data-t="hk.reset"></span></div>
+        <div class="card"><div class="lbl"><span data-t="ov.est"></span><small data-t="ov.estSub"></small></div><label class="sw"><input type="checkbox" id="srEstimate"><span></span></label></div>
+        <div class="card" id="estAllCard"><div class="lbl"><span data-t="ov.estAll"></span><small data-t="ov.estAllSub"></small></div><label class="sw"><input type="checkbox" id="srEstimateAll"><span></span></label></div>
+        <div class="card"><div class="lbl"><span data-t="ov.hist"></span><small data-t="ov.histSub"></small></div><label class="sw"><input type="checkbox" id="showHistory"><span></span></label></div>
+        <div class="card"><div class="lbl" data-t="ov.platform"></div><label class="sw"><input type="checkbox" id="showPlatform"><span></span></label></div>
+        <div class="card"><div class="lbl"><span data-t="ov.edit"></span><small data-t="ov.editSub"></small></div><span class="btn small" id="editBtn" data-t="ov.editBtn"></span></div>
+        <div class="card"><div class="lbl"><span data-t="ov.calib"></span><small data-t="ov.calibSub"></small></div><span class="btn ghost small" id="calib" data-t="ov.calibBtn"></span></div>
+      </section>
+
+      <!-- Raccourci -->
+      <section class="page" id="p-hotkey">
+        <h2 data-t="hk.title"></h2>
+        <p class="sub" data-t="hk.sub"></p>
+        <div class="hkl" id="hkList"></div>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <span class="hint" id="hkMsg" style="margin:0"></span>
+          <span class="btn ghost small" id="hkReset" data-t="hk.reset"></span>
+        </div>
+      </section>
+
+      <!-- Langue -->
+      <section class="page" id="p-lang">
+        <h2 data-t="lang.title"></h2>
+        <p class="sub" data-t="lang.sub"></p>
+        <div class="langs" id="langs">
+          <div class="card lang" data-l="fr"><b>Français</b><small>FR</small></div>
+          <div class="card lang" data-l="en"><b>English</b><small>EN</small></div>
+          <div class="card lang" data-l="es"><b>Español</b><small>ES</small></div>
+        </div>
+      </section>
+
+      <!-- À propos -->
+      <section class="page" id="p-about">
+        <div class="about">
+          <div class="ring"><img src="icon.png" alt="" id="logoBig"></div>
+          <h2>Smite Track</h2>
+          <div class="tagl" data-t="about.tag"></div>
+          <div class="pills"><span class="vp" id="verPill"></span><span class="vp" id="statePill"><span class="dot"></span><span id="stateTxt"></span></span></div>
+          <div class="acts">
+            <button class="act" data-a="refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span data-t="ab.refresh"></span></button>
+            <button class="act" data-a="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4l-8 8"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg><span data-t="ab.profile"></span></button>
+            <button class="act" data-a="calib"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3"/><circle cx="12" cy="12" r="3"/></svg><span data-t="ab.calib"></span></button>
+            <button class="act" data-a="folder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span data-t="ab.folder"></span></button>
+            <button class="act" data-a="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h4"/></svg><span data-t="ab.log"></span></button>
+            <button class="act danger" data-a="quit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9"/><path d="M6.3 7.5a8 8 0 1 0 11.4 0"/></svg><span data-t="ab.quit"></span></button>
+          </div>
+          <div class="note" data-t="about.howSub"></div>
+        </div>
+      </section>
+    </div>
+    <div class="foot"><span>Smite Track <span id="footVer"></span></span><span data-t="foot.notaff"></span></div>
+  </main>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+const I18N = {
+  fr: {
+    tagline: 'Rangs en direct',
+    'nav.accounts': 'Comptes', 'nav.overlay': 'Overlay', 'nav.hotkey': 'Raccourci', 'nav.lang': 'Langue', 'nav.about': 'À propos',
+    'acc.title': 'Comptes suivis', 'acc.sub': 'Colle le lien de ta page SmiteSource. Ajoute tes smurfs et passe de l’un à l’autre en un clic.',
+    'acc.follow': 'Suivre', 'acc.name': 'Nom affiché (facultatif : Main, Smurf…)', 'acc.list': 'Mes comptes', 'acc.open': 'Ouvrir SmiteSource (captcha)',
+    'acc.hint': 'Lien du type smitesource.com/player/…', 'acc.bad': 'Lien non reconnu : il faut une adresse smitesource.com/player/…',
+    'acc.exists': 'Déjà dans ta liste : « Suivre » le rend actif.', 'acc.ok': 'Profil reconnu ✓', 'acc.empty': 'Aucun compte pour l’instant.',
+    'acc.active': 'Suivi', 'acc.use': 'Activer', 'acc.noname': 'Compte sans nom', 'acc.remove': 'Retirer', 'acc.switched': 'Compte suivi : ',
+    'ov.title': 'Overlay', 'ov.sub': 'L’aperçu montre le rendu en jeu.', 'ov.replay': 'Rejouer',
+    'ov.autohide': 'Masquer automatiquement', 'ov.autohideSub': 'Après X secondes, une fois toutes les infos reçues', 'ov.never': 'Jamais',
+    'ov.hist': 'Mes 5 dernières parties', 'ov.histSub': 'En bas à droite : rang, parties, % de victoires, SR gagné',
+    'ov.est': 'Estimation du SR (+ / −)', 'ov.estSub': 'Selon ton SR et l’écart de SR entre les deux équipes', 'ov.estAll': 'Pour tous les joueurs', 'ov.estAllSub': 'Sinon, seulement sur ton badge',
+    'ov.sleep': 'Veille quand Smite 2 est fermé', 'ov.sleepSub': 'Ne contacte SmiteSource que si le jeu est lancé',
+    'ov.anim': 'Animations', 'ov.opacity': 'Opacité', 'ov.size': 'Taille des badges', 'ov.color': 'Couleur d’accent',
+    'ov.groups': 'Groupes', 'ov.groupsSub': 'Une couleur par groupe + G1, G2…', 'ov.gcolors': 'Couleurs des groupes', 'ov.gcolorsSub': 'Clique sur un groupe pour changer sa couleur', 'ov.platform': 'Plateforme (Steam, PS…)',
+    'ov.calib': 'Position des badges', 'ov.calibSub': 'Affiche des cadres sur les portraits du HUD', 'ov.calibBtn': 'Mode réglage',
+    'hk.title': 'Raccourcis clavier', 'hk.sub': 'Fonctionnent même en jeu. Clique sur une combinaison pour la changer.', 'hk.click': 'Clique ici pour changer',
+    'hk.a.toggle': 'Tout afficher / masquer', 'hk.d.toggle': 'Badges et historique ensemble',
+    'hk.a.toggleBadges': 'Badges seuls', 'hk.d.toggleBadges': 'Rangs et SR sous les portraits',
+    'hk.a.toggleHistory': 'Historique seul', 'hk.d.toggleHistory': '5 dernières parties, en bas à droite',
+    'hk.a.edit': 'Mode édition', 'hk.d.edit': 'Placer et redimensionner à la souris',
+    'hk.none': 'Aucun', 'hk.wait': 'Appuie sur les touches…', 'hk.clear': 'Désactiver', 'hk.dup': 'Déjà utilisé par une autre action',
+    'ov.edit': 'Placer et redimensionner', 'ov.editSub': 'Déplace les blocs à la souris, directement sur le jeu', 'ov.editBtn': 'Mode édition',
+    'hk.rec': 'Appuie sur ta combinaison… (Échap pour annuler)', 'hk.need': 'Ajoute Ctrl, Alt ou Shift (sauf touches F1-F24)',
+    'hk.saved': 'Raccourci enregistré', 'hk.taken': 'Ce raccourci est déjà pris par une autre appli', 'hk.reset': 'Par défaut',
+    'lang.title': 'Langue', 'lang.sub': 'Langue de l’appli, du menu et des messages en jeu.',
+    'about.tag': 'Le rang et le SR de toute ta partie, en direct.', 'about.howSub': 'Les données viennent du « live match » public de SmiteSource, vers 5 min de jeu. L’appli ne touche pas au jeu.',
+    'ab.refresh': 'Rafraîchir', 'ab.profile': 'Mon profil SmiteSource', 'ab.calib': 'Régler la position', 'ab.folder': 'Dossier de l’appli', 'ab.log': 'Journal (debug)', 'ab.quit': 'Quitter Smite Track', 'ab.refreshing': 'Rafraîchissement…',
+    'foot.notaff': 'Aucun lien avec Hi-Rez Studios ni avec SmiteSource', 'saved': 'Enregistré'
+  },
+  en: {
+    tagline: 'Live ranks',
+    'nav.accounts': 'Accounts', 'nav.overlay': 'Overlay', 'nav.hotkey': 'Hotkey', 'nav.lang': 'Language', 'nav.about': 'About',
+    'acc.title': 'Tracked accounts', 'acc.sub': 'Paste your SmiteSource player link. Add your smurfs and switch in one click.',
+    'acc.follow': 'Track', 'acc.name': 'Display name (optional: Main, Smurf…)', 'acc.list': 'My accounts', 'acc.open': 'Open SmiteSource (captcha)',
+    'acc.hint': 'Link like smitesource.com/player/…', 'acc.bad': 'Unrecognized link: use a smitesource.com/player/… address',
+    'acc.exists': 'Already in your list: “Track” makes it active.', 'acc.ok': 'Profile recognized ✓', 'acc.empty': 'No accounts yet.',
+    'acc.active': 'Tracked', 'acc.use': 'Activate', 'acc.noname': 'Unnamed account', 'acc.remove': 'Remove', 'acc.switched': 'Now tracking: ',
+    'ov.title': 'Overlay', 'ov.sub': 'The preview shows how it looks in game.', 'ov.replay': 'Replay',
+    'ov.autohide': 'Auto-hide', 'ov.autohideSub': 'After X seconds, once all info is in', 'ov.never': 'Never',
+    'ov.hist': 'My last 5 matches', 'ov.histSub': 'Bottom right: rank, matches, win rate, SR gained',
+    'ov.est': 'SR estimate (+ / −)', 'ov.estSub': 'Based on your SR and the SR gap between both teams', 'ov.estAll': 'For every player', 'ov.estAllSub': 'Otherwise only on your badge',
+    'ov.sleep': 'Sleep while Smite 2 is closed', 'ov.sleepSub': 'Only contacts SmiteSource when the game is running',
+    'ov.anim': 'Animations', 'ov.opacity': 'Opacity', 'ov.size': 'Badge size', 'ov.color': 'Accent color',
+    'ov.groups': 'Parties', 'ov.groupsSub': 'One color per party + G1, G2…', 'ov.gcolors': 'Party colors', 'ov.gcolorsSub': 'Click a party to change its color', 'ov.platform': 'Platform (Steam, PS…)',
+    'ov.calib': 'Badge position', 'ov.calibSub': 'Shows frames over the HUD portraits', 'ov.calibBtn': 'Calibrate',
+    'hk.title': 'Hotkeys', 'hk.sub': 'They work in game too. Click a combination to change it.', 'hk.click': 'Click here to change',
+    'hk.a.toggle': 'Show / hide everything', 'hk.d.toggle': 'Badges and history together',
+    'hk.a.toggleBadges': 'Badges only', 'hk.d.toggleBadges': 'Rank and SR under the portraits',
+    'hk.a.toggleHistory': 'History only', 'hk.d.toggleHistory': 'Last 5 games, bottom right',
+    'hk.a.edit': 'Edit mode', 'hk.d.edit': 'Move and resize with the mouse',
+    'hk.none': 'None', 'hk.wait': 'Press the keys…', 'hk.clear': 'Disable', 'hk.dup': 'Already used by another action',
+    'ov.edit': 'Move and resize', 'ov.editSub': 'Drag the blocks with the mouse, right over the game', 'ov.editBtn': 'Edit mode',
+    'hk.rec': 'Press your key combination… (Esc to cancel)', 'hk.need': 'Add Ctrl, Alt or Shift (except F1-F24 keys)',
+    'hk.saved': 'Hotkey saved', 'hk.taken': 'That hotkey is already used by another app', 'hk.reset': 'Default',
+    'lang.title': 'Language', 'lang.sub': 'Language of the app, the menu and in-game messages.',
+    'about.tag': 'Everyone’s rank and SR in your match, live.', 'about.howSub': 'Data comes from SmiteSource’s public live match page, around 5 min in. The app never touches the game.',
+    'ab.refresh': 'Refresh', 'ab.profile': 'My SmiteSource profile', 'ab.calib': 'Adjust position', 'ab.folder': 'App folder', 'ab.log': 'Log (debug)', 'ab.quit': 'Quit Smite Track', 'ab.refreshing': 'Refreshing…',
+    'foot.notaff': 'Not affiliated with Hi-Rez Studios or SmiteSource', 'saved': 'Saved'
+  },
+  es: {
+    tagline: 'Rangos en vivo',
+    'nav.accounts': 'Cuentas', 'nav.overlay': 'Overlay', 'nav.hotkey': 'Atajo', 'nav.lang': 'Idioma', 'nav.about': 'Acerca de',
+    'acc.title': 'Cuentas seguidas', 'acc.sub': 'Pega el enlace de tu página de SmiteSource. Añade tus smurfs y cambia con un clic.',
+    'acc.follow': 'Seguir', 'acc.name': 'Nombre (opcional: Main, Smurf…)', 'acc.list': 'Mis cuentas', 'acc.open': 'Abrir SmiteSource (captcha)',
+    'acc.hint': 'Enlace tipo smitesource.com/player/…', 'acc.bad': 'Enlace no reconocido: usa una dirección smitesource.com/player/…',
+    'acc.exists': 'Ya está en tu lista: «Seguir» la activa.', 'acc.ok': 'Perfil reconocido ✓', 'acc.empty': 'Aún no hay cuentas.',
+    'acc.active': 'Activa', 'acc.use': 'Activar', 'acc.noname': 'Cuenta sin nombre', 'acc.remove': 'Quitar', 'acc.switched': 'Siguiendo: ',
+    'ov.title': 'Overlay', 'ov.sub': 'La vista previa muestra cómo se ve en el juego.', 'ov.replay': 'Repetir',
+    'ov.autohide': 'Ocultar automáticamente', 'ov.autohideSub': 'Tras X segundos, con toda la info recibida', 'ov.never': 'Nunca',
+    'ov.hist': 'Mis últimas 5 partidas', 'ov.histSub': 'Abajo a la derecha: rango, partidas, % de victorias, SR',
+    'ov.est': 'Estimación de SR (+ / −)', 'ov.estSub': 'Según tu SR y la diferencia de SR entre equipos', 'ov.estAll': 'Para todos los jugadores', 'ov.estAllSub': 'Si no, solo en tu insignia',
+    'ov.sleep': 'En espera con Smite 2 cerrado', 'ov.sleepSub': 'Solo contacta SmiteSource si el juego está abierto',
+    'ov.anim': 'Animaciones', 'ov.opacity': 'Opacidad', 'ov.size': 'Tamaño', 'ov.color': 'Color de acento',
+    'ov.groups': 'Grupos', 'ov.groupsSub': 'Un color por grupo + G1, G2…', 'ov.gcolors': 'Colores de grupo', 'ov.gcolorsSub': 'Haz clic en un grupo para cambiar su color', 'ov.platform': 'Plataforma (Steam, PS…)',
+    'ov.calib': 'Posición', 'ov.calibSub': 'Muestra marcos sobre los retratos del HUD', 'ov.calibBtn': 'Ajustar',
+    'hk.title': 'Atajos de teclado', 'hk.sub': 'Funcionan también en el juego. Haz clic en una combinación para cambiarla.', 'hk.click': 'Haz clic para cambiar',
+    'hk.a.toggle': 'Mostrar / ocultar todo', 'hk.d.toggle': 'Insignias e historial juntos',
+    'hk.a.toggleBadges': 'Solo insignias', 'hk.d.toggleBadges': 'Rango y SR bajo los retratos',
+    'hk.a.toggleHistory': 'Solo historial', 'hk.d.toggleHistory': 'Últimas 5 partidas, abajo a la derecha',
+    'hk.a.edit': 'Modo edición', 'hk.d.edit': 'Mover y redimensionar con el ratón',
+    'hk.none': 'Ninguno', 'hk.wait': 'Pulsa las teclas…', 'hk.clear': 'Desactivar', 'hk.dup': 'Ya lo usa otra acción',
+    'ov.edit': 'Mover y redimensionar', 'ov.editSub': 'Arrastra los bloques con el ratón, sobre el juego', 'ov.editBtn': 'Modo edición',
+    'hk.rec': 'Pulsa tu combinación… (Esc para cancelar)', 'hk.need': 'Añade Ctrl, Alt o Shift (salvo F1-F24)',
+    'hk.saved': 'Atajo guardado', 'hk.taken': 'Ese atajo ya lo usa otra aplicación', 'hk.reset': 'Por defecto',
+    'lang.title': 'Idioma', 'lang.sub': 'Idioma de la app, del menú y de los mensajes en el juego.',
+    'about.tag': 'El rango y SR de toda tu partida, en vivo.', 'about.howSub': 'Los datos vienen de la partida en vivo pública de SmiteSource, hacia el min 5. La app no toca el juego.',
+    'ab.refresh': 'Actualizar', 'ab.profile': 'Mi perfil de SmiteSource', 'ab.calib': 'Ajustar posición', 'ab.folder': 'Carpeta de la app', 'ab.log': 'Registro (debug)', 'ab.quit': 'Salir de Smite Track', 'ab.refreshing': 'Actualizando…',
+    'foot.notaff': 'No afiliado a Hi-Rez Studios ni a SmiteSource', 'saved': 'Guardado'
+  }
+};
+
+const $ = id => document.getElementById(id);
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const SWATCHES = ['#e0102f', '#ff6a00', '#f5c542', '#22c55e', '#16c8d4', '#3b82f6', '#8b5cf6', '#ec4899', '#ffffff'];
+const GROUP_DEFAULT = ['#3b82f6', '#22c55e', '#f5c542', '#a855f7', '#ec4899', '#16c8d4'];
+let S = { groupColors: GROUP_DEFAULT.slice(), profiles: [], activeId: '', accent: '#e0102f', lang: 'fr', hotkey: 'Control+Shift+F10', hotkeys: { toggle: 'Control+Shift+F10', toggleBadges: 'Control+Shift+F8', toggleHistory: 'Control+Shift+F9', edit: 'Control+Shift+F11' }, hotkeyDefaults: null, autoHideSec: 0, animations: true, opacity: 90, badgeScale: 1, showParty: true, showPlatform: true, srEstimate: true, srEstimateAll: false, showHistory: true, sleepWhenGameClosed: true, maximized: false };
+let page = 'accounts';
+let recording = false;
+const t = k => (I18N[S.lang] || I18N.fr)[k] ?? I18N.fr[k] ?? k;
+
+function applyLang() {
+  document.documentElement.lang = S.lang;
+  document.querySelectorAll('[data-t]').forEach(e => { e.textContent = t(e.dataset.t); });
+  $('name').placeholder = t('acc.name');
+  document.querySelectorAll('.lang').forEach(e => e.classList.toggle('on', e.dataset.l === S.lang));
+}
+
+function toast(msg) {
+  const e = $('toast');
+  e.textContent = msg; e.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 1800);
+}
+
+// ---- navigation
+function go(p) {
+  page = p;
+  document.querySelectorAll('.page').forEach(e => e.classList.toggle('on', e.id === 'p-' + p));
+  const btns = [...document.querySelectorAll('.nav button')];
+  btns.forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  const b = btns.find(x => x.dataset.p === p);
+  $('pill').style.transform = 'translateY(' + b.offsetTop + 'px)';
+  if (p === 'overlay') replay();
+  if (p === 'about') document.querySelectorAll('.act').forEach(b => { b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; });
+  if (p !== 'hotkey') stopRec();
+}
+document.querySelectorAll('.nav button').forEach(b => b.onclick = () => go(b.dataset.p));
+
+// ---- comptes
+function parseUrl(v) {
+  v = (v || '').trim();
+  if (!v) return null;
+  if (/smitesource\.com/i.test(v) && !/\/player\//i.test(v)) return null;
+  const m = v.match(UUID);
+  return m ? m[0].toLowerCase() : null;
+}
+function checkInput() {
+  const v = $('url').value, id = parseUrl(v), h = $('hint');
+  $('add').setAttribute('aria-disabled', String(!id));
+  $('url').classList.toggle('bad', !!v.trim() && !id);
+  if (!v.trim()) { h.className = 'hint'; h.textContent = t('acc.hint'); }
+  else if (!id) { h.className = 'hint bad'; h.textContent = t('acc.bad'); }
+  else if (S.profiles.some(p => p.id === id)) { h.className = 'hint good'; h.textContent = t('acc.exists'); }
+  else { h.className = 'hint good'; h.textContent = t('acc.ok'); }
+}
+function renderProfiles() {
+  const list = $('profiles');
+  list.innerHTML = '';
+  if (!S.profiles.length) { const e = document.createElement('div'); e.className = 'empty'; e.textContent = t('acc.empty'); list.appendChild(e); }
+  S.profiles.forEach((p, i) => {
+    const on = p.id === S.activeId;
+    const row = document.createElement('div');
+    row.className = 'card acc' + (on ? ' on' : '');
+    row.style.animationDelay = (i * 50) + 'ms';
+    const av = document.createElement('div'); av.className = 'av'; av.textContent = ((p.name || '?').trim().charAt(0) || '?').toUpperCase();
+    const info = document.createElement('div'); info.className = 'lbl';
+    const n = document.createElement('div'); n.textContent = p.name || t('acc.noname');
+    const id = document.createElement('div'); id.className = 'id'; id.textContent = p.id.slice(0, 8) + '…' + p.id.slice(-4);
+    info.append(n, id);
+    row.append(av, info);
+    if (on) { const tg = document.createElement('span'); tg.className = 'tag'; tg.textContent = t('acc.active'); row.appendChild(tg); }
+    else { const u = document.createElement('span'); u.className = 'use'; u.textContent = t('acc.use'); row.appendChild(u); }
+    const del = document.createElement('button'); del.className = 'del'; del.title = t('acc.remove'); del.textContent = '✕';
+    del.onclick = e => { e.stopPropagation(); window.setup.removeProfile(p.id); };
+    row.appendChild(del);
+    row.onclick = () => { if (!on) { window.setup.selectProfile(p.id); toast(t('acc.switched') + (p.name || p.id.slice(0, 8))); } };
+    list.appendChild(row);
+  });
+}
+$('url').addEventListener('input', checkInput);
+const submit = () => {
+  const id = parseUrl($('url').value);
+  if (!id) return;
+  window.setup.addProfile({ id, name: $('name').value.trim() });
+  $('url').value = ''; $('name').value = ''; checkInput();
+};
+$('add').onclick = submit;
+$('url').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+$('name').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+$('openSource').onclick = () => window.setup.openSource();
+
+// ---- overlay
+function fill(r) { r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min) * 100) + '%'); }
+function renderOverlay() {
+  document.documentElement.style.setProperty('--accent', S.accent);
+  $('autoHide').value = S.autoHideSec; $('autoHideV').textContent = S.autoHideSec ? S.autoHideSec + ' s' : t('ov.never');
+  $('opacity').value = S.opacity; $('opacityV').textContent = S.opacity + ' %';
+  $('scale').value = Math.round(S.badgeScale * 100); $('scaleV').textContent = Math.round(S.badgeScale * 100) + ' %';
+  ['autoHide', 'opacity', 'scale'].forEach(id => fill($(id)));
+  $('sleepWhenGameClosed').checked = S.sleepWhenGameClosed;
+  $('showHistory').checked = S.showHistory;
+  $('srEstimate').checked = S.srEstimate; $('srEstimateAll').checked = S.srEstimateAll;
+  $('estAllCard').classList.toggle('off', !S.srEstimate); $('pvEst').style.display = S.srEstimate ? '' : 'none';
+  $('animations').checked = S.animations; $('showParty').checked = S.showParty; $('showPlatform').checked = S.showPlatform;
+  document.querySelectorAll('.pb').forEach(b => { b.style.setProperty('--op', S.opacity / 100); b.style.transform = 'scale(' + Math.min(1.2, S.badgeScale) + ')'; });
+  document.querySelectorAll('.pb .bar, .pb .g').forEach(e => { e.style.display = S.showParty ? '' : 'none'; });
+  document.querySelectorAll('.pb .pl').forEach(e => { e.style.display = S.showPlatform ? '' : 'none'; });
+  document.querySelectorAll('.pb .tm').forEach(e => { e.style.display = S.autoHideSec ? '' : 'none'; });
+  $('preview').style.setProperty('--dur', (S.autoHideSec || 10) + 's');
+  const box = $('colors'), anchor = box.querySelector('.custom'), cur = S.accent.toLowerCase();
+  box.querySelectorAll('.c').forEach(e => e.remove());
+  for (const c of SWATCHES) {
+    const d = document.createElement('div');
+    d.className = 'c' + (c === cur ? ' on' : ''); d.style.background = c;
+    d.onclick = () => { S.accent = c; renderOverlay(); window.setup.setAccent(c); };
+    box.insertBefore(d, anchor);
+  }
+  $('customColor').value = /^#[0-9a-f]{6}$/i.test(cur) ? cur : '#e0102f';
+  renderGroups();
+}
+function renderGroups() {
+  const gc = (S.groupColors && S.groupColors.length ? S.groupColors : GROUP_DEFAULT);
+  $('preview').style.setProperty('--g1', gc[0]);
+  $('gcCard').classList.toggle('off', !S.showParty);
+  const box = $('gcs');
+  if (box.children.length !== gc.length) {
+    box.innerHTML = '';
+    gc.forEach((c, i) => {
+      const l = document.createElement('label'); l.className = 'gc'; l.textContent = 'G' + (i + 1);
+      const inp = document.createElement('input'); inp.type = 'color';
+      inp.addEventListener('input', e => { S.groupColors[i] = e.target.value; l.style.setProperty('--g', e.target.value); if (!i) $('preview').style.setProperty('--g1', e.target.value); });
+      inp.addEventListener('change', e => { S.groupColors[i] = e.target.value.toLowerCase(); window.setup.setSetting('groupColors', S.groupColors.slice()); });
+      l.appendChild(inp); box.appendChild(l);
+    });
+  }
+  [...box.children].forEach((l, i) => { l.style.setProperty('--g', gc[i]); l.querySelector('input').value = gc[i]; });
+}
+$('gcReset').onclick = () => { S.groupColors = GROUP_DEFAULT.slice(); renderGroups(); window.setup.setSetting('groupColors', S.groupColors.slice()); };
+function replay() {
+  const p = $('preview');
+  p.classList.remove('play'); void p.offsetWidth;
+  if (S.animations) p.classList.add('play');
+}
+$('replay').onclick = replay;
+const setting = (key, val) => { S[key] = val; renderOverlay(); window.setup.setSetting(key, val); };
+$('autoHide').oninput = e => { S.autoHideSec = +e.target.value; renderOverlay(); };
+$('autoHide').onchange = e => { setting('autoHideSec', +e.target.value); replay(); };
+$('opacity').oninput = e => { S.opacity = +e.target.value; renderOverlay(); };
+$('opacity').onchange = e => setting('opacity', +e.target.value);
+$('scale').oninput = e => { S.badgeScale = e.target.value / 100; renderOverlay(); };
+$('scale').onchange = e => setting('badgeScale', e.target.value / 100);
+$('animations').onchange = e => { setting('animations', e.target.checked); replay(); };
+$('showHistory').onchange = e => setting('showHistory', e.target.checked);
+$('srEstimate').onchange = e => setting('srEstimate', e.target.checked);
+$('srEstimateAll').onchange = e => setting('srEstimateAll', e.target.checked);
+$('sleepWhenGameClosed').onchange = e => setting('sleepWhenGameClosed', e.target.checked);
+$('showParty').onchange = e => setting('showParty', e.target.checked);
+$('showPlatform').onchange = e => setting('showPlatform', e.target.checked);
+$('customColor').addEventListener('input', e => { S.accent = e.target.value; document.documentElement.style.setProperty('--accent', S.accent); });
+$('customColor').addEventListener('change', e => { S.accent = e.target.value.toLowerCase(); renderOverlay(); window.setup.setAccent(S.accent); });
+$('calib').onclick = () => window.setup.calibrate();
+
+// ---- raccourcis (une ligne par action)
+const HK_ACTIONS = ['toggle', 'toggleBadges', 'toggleHistory', 'edit'];
+const label = k => k === 'Control' ? 'Ctrl' : k === 'Super' ? 'Win' : k;
+function fillKeys(box, acc, anim) {
+  box.innerHTML = '';
+  const parts = String(acc || '').split('+').filter(Boolean);
+  if (!parts.length) { box.appendChild(Object.assign(document.createElement('span'), { className: 'none', textContent: t('hk.none') })); return; }
+  parts.forEach((k, i) => {
+    const e = document.createElement('kbd'); e.textContent = label(k);
+    e.style.animationDelay = (i * 40) + 'ms'; if (!anim) e.style.animation = 'none';
+    box.appendChild(e);
+  });
+}
+function keyName(e) {
+  const c = e.code;
+  if (/^Key[A-Z]$/.test(c)) return c.slice(3);
+  if (/^Digit\d$/.test(c)) return c.slice(5);
+  if (/^F\d{1,2}$/.test(c)) return c;
+  if (/^Numpad\d$/.test(c)) return 'num' + c.slice(6);
+  const map = { Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Insert: 'Insert', Delete: 'Delete',
+    Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.',
+    Slash: '/', Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backslash: '\\', Pause: 'Pause', ScrollLock: 'Scrolllock' };
+  return map[c] || null;
+}
+function renderHotkeys() {
+  if (recording) return;
+  const list = $('hkList');
+  list.innerHTML = '';
+  HK_ACTIONS.forEach((a, i) => {
+    const row = document.createElement('div');
+    row.className = 'card hkr'; row.id = 'hk-' + a; row.style.animationDelay = (i * 50) + 'ms';
+    row.innerHTML = '<div class="lbl"><span></span><small></small></div><div class="cap"></div>' +
+      '<span class="x"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>';
+    row.querySelector('.lbl span').textContent = t('hk.a.' + a);
+    row.querySelector('.lbl small').textContent = t('hk.d.' + a);
+    const cap = row.querySelector('.cap');
+    fillKeys(cap, (S.hotkeys || {})[a], false);
+    cap.title = t('hk.click');
+    cap.onclick = () => recording === a ? stopRec() : startRec(a);
+    const x = row.querySelector('.x');
+    x.title = t('hk.clear');
+    x.onclick = () => { stopRec(); window.setup.setHotkey(a, ''); };
+    list.appendChild(row);
+  });
+}
+function capOf(a) { const r = $('hk-' + a); return r && r.querySelector('.cap'); }
+function startRec(a) {
+  stopRec();
+  recording = a;
+  const cap = capOf(a);
+  cap.classList.add('rec'); cap.innerHTML = '<span class="wait">' + t('hk.wait') + '</span>';
+  $('hkMsg').className = 'hint'; $('hkMsg').textContent = t('hk.rec');
+  window.setup.hotkeyCapture(true);
+}
+function stopRec() {
+  if (!recording) return;
+  const a = recording;
+  recording = false;
+  const cap = capOf(a);
+  if (cap) { cap.classList.remove('rec'); fillKeys(cap, (S.hotkeys || {})[a], false); }
+  if ($('hkMsg').textContent === t('hk.rec')) $('hkMsg').textContent = '';
+  window.setup.hotkeyCapture(false);
+}
+window.addEventListener('keydown', e => {
+  if (!recording) return;
+  e.preventDefault();
+  if (e.key === 'Escape') return stopRec();
+  const mods = [];
+  if (e.ctrlKey) mods.push('Control');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+  const cap = capOf(recording);
+  if (mods.length) fillKeys(cap, mods.join('+'), true);
+  const k = keyName(e);
+  if (!k) return;
+  if (!mods.length && !/^F\d{1,2}$/.test(k)) { $('hkMsg').className = 'hint bad'; $('hkMsg').textContent = t('hk.need'); return; }
+  const acc = [...mods, k].join('+');
+  const a = recording;
+  fillKeys(cap, acc, true);
+  recording = false;
+  cap.classList.remove('rec');
+  window.setup.setHotkey(a, acc);
+});
+$('hkReset').onclick = () => {
+  stopRec();
+  const d = S.hotkeyDefaults || {};
+  HK_ACTIONS.forEach(a => { if (d[a] && (S.hotkeys || {})[a] !== d[a]) window.setup.setHotkey(a, d[a]); });
+};
+window.setup.onHotkeyResult(r => {
+  $('hkMsg').className = 'hint ' + (r.ok ? 'good' : 'bad');
+  $('hkMsg').textContent = r.ok ? t('hk.saved') : t(r.reason === 'dup' ? 'hk.dup' : 'hk.taken');
+  S.hotkeys = Object.assign({}, S.hotkeys, { [r.action || 'toggle']: r.hotkey });
+  renderHotkeys();
+  const row = $('hk-' + (r.action || 'toggle'));
+  if (row && r.ok) { row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
+});
+$('editBtn').onclick = () => window.setup.action('edit');
+
+// ---- langue
+document.querySelectorAll('.lang').forEach(e => e.onclick = () => {
+  S.lang = e.dataset.l; applyLang(); renderAll(); window.setup.setSetting('lang', S.lang);
+});
+
+// ---- état
+function renderAll() { renderProfiles(); renderOverlay(); checkInput(); renderHotkeys(); }
+window.setup.onProfiles(p => {
+  const langChanged = p.lang && p.lang !== S.lang;
+  S = Object.assign(S, p);
+  if (langChanged) applyLang();
+  $('verPill').textContent = S.version ? 'v' + S.version : '';
+  $('footVer').textContent = S.version ? 'v' + S.version : '';
+  document.body.classList.toggle('max', !!S.maximized);
+  $('maxIco').innerHTML = S.maximized
+    ? '<rect x="3.5" y="1.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><rect x="1.5" y="3.5" width="7" height="7" rx="1" fill="#0b0b0e" stroke="currentColor" stroke-width="1.2"/>'
+    : '<rect x="2" y="2" width="8" height="8" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/>';
+  renderAll();
+});
+window.setup.onStatus(s => {
+  $('live').className = 'live ' + (s.status || 'idle'); $('liveTxt').textContent = s.label || '';
+  $('statePill').className = 'vp live ' + (s.status || 'idle'); $('stateTxt').textContent = s.label || '';
+});
+document.querySelectorAll('.act').forEach((b, i) => {
+  b.style.animationDelay = (i * 50) + 'ms';
+  b.onclick = () => {
+    const a = b.dataset.a;
+    if (a === 'refresh') { b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin'); toast(t('ab.refreshing')); }
+    window.setup.action(a);
+  };
+});
+$('logoBig').onclick = e => { const i = e.currentTarget; i.classList.remove('boop'); void i.offsetWidth; i.classList.add('boop'); };
+$('min').onclick = () => window.setup.minimize();
+$('max').onclick = () => window.setup.maximize();
+document.querySelector('.side').addEventListener('dblclick', e => { if (e.target.closest('.nav, .live')) return; window.setup.maximize(); });
+document.querySelector('.top').addEventListener('dblclick', e => { if (e.target === e.currentTarget) window.setup.maximize(); });
+window.addEventListener('keydown', e => { if (e.key === 'F11' && !recording) { e.preventDefault(); window.setup.fullscreen(); } });
+$('close').onclick = () => window.setup.close();
+
+applyLang();
+go('accounts');
+window.setup.ready();
+$('url').focus();
+</script>
+</body>
+</html>

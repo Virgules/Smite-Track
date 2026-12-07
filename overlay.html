@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Smite Track</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: transparent; overflow: hidden;
+    font-family: "Segoe UI Variable Display", "Segoe UI", "Bahnschrift", Arial, sans-serif;
+    user-select: none; pointer-events: none;
+  }
+  #root { position: absolute; inset: 0; }
+  :root { --accent: #e0102f; --op: 0.9; }
+
+  /* Badge "verre" : transparence + reflet + ombre douce. Le logo du rang garde ses couleurs. */
+  .slot { position: absolute; transform-origin: top center; }
+  .badge {
+    position: relative;
+    width: 94px; box-sizing: border-box;
+    padding: 5px 6px 5px;
+    border-radius: 10px;
+    background:
+      linear-gradient(160deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.05) 45%, rgba(255,255,255,.02) 100%),
+      rgba(12, 12, 16, 0.72);
+    border: 1px solid rgba(255,255,255,.22);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 -1px 0 rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.45);
+    color: #fff; text-align: center;
+    opacity: var(--op);
+    overflow: hidden;
+  }
+  .badge::before {   /* liseré de couleur d'accent en haut */
+    content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 2px; border-radius: 0 0 2px 2px;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent);
+  }
+  .badge.me { border-color: color-mix(in srgb, var(--accent) 80%, white); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent), 0 6px 18px rgba(0,0,0,.45); }
+  .party { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--g); box-shadow: 0 0 8px var(--g); }
+  .line1 { display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .emblem { width: 22px; height: 22px; object-fit: contain; flex: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.9)); }
+  .tier { font-weight: 700; font-size: 12px; letter-spacing: .3px; white-space: nowrap; text-shadow: 0 1px 2px #000; }
+  .sr { font-size: 15px; font-weight: 700; letter-spacing: .3px; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.1; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  .sr small { font-size: 9px; font-weight: 700; color: color-mix(in srgb, var(--accent) 70%, white); margin-left: 2px; letter-spacing: .5px; }
+  .est { font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 1px; letter-spacing: .2px; text-shadow: 0 1px 2px #000; }
+  .est .up { color: #4ade80; } .est .dn { color: #f87171; } .est i { font-style: normal; color: rgba(255,255,255,.35); margin: 0 3px; }
+  .line2 { display: flex; align-items: center; justify-content: center; margin-top: 3px; gap: 3px; }
+  .line2:empty { display: none; }
+  .plat {
+    font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 4px; letter-spacing: .5px;
+    white-space: nowrap; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.14);
+  }
+  .plat.unk { color: #aaa; }
+  .grp { font-size: 9px; font-weight: 800; padding: 1px 5px; border-radius: 4px; background: var(--g); color: #0a0a0a; box-shadow: 0 0 6px color-mix(in srgb, var(--g) 60%, transparent); }
+  .god { font-size: 10px; color: #ccc; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .god.guess { color: color-mix(in srgb, var(--accent) 60%, white); font-weight: 700; font-size: 11px; }
+  .timer { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: rgba(255,255,255,.08); }
+  .timer i { display: block; height: 100%; background: var(--accent); transform-origin: left; animation: drain linear forwards; }
+  @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+  /* Animations : entrée en glissant + reflet qui passe, sortie en fondu */
+  .anim .slot.enter .badge { animation: badgeIn .5s cubic-bezier(.2,.9,.3,1.15) backwards; }
+  .shine {
+    position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(105deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%);
+    transform: translateX(-120%);
+  }
+  .anim .slot.enter .shine { animation: shine .9s ease forwards; }
+  .anim.leaving .badge, .anim.leaving .status { animation: badgeOut .4s ease forwards !important; }
+  @keyframes badgeIn { from { opacity: 0; transform: translateY(-10px) scale(.94); } to { opacity: var(--op); transform: none; } }
+  @keyframes badgeOut { from { opacity: var(--op); } to { opacity: 0; transform: translateY(-8px) scale(.97); } }
+  @keyframes shine { to { transform: translateX(120%); } }
+
+
+  /* Historique des 5 dernières parties (en bas à droite) */
+  .hist {
+    position: absolute; transform-origin: bottom right;
+    display: flex; align-items: stretch; gap: 0;
+    padding: 10px 6px; border-radius: 14px; color: #fff;
+    background: linear-gradient(160deg, rgba(255,255,255,.15) 0%, rgba(255,255,255,.04) 45%, rgba(255,255,255,.02) 100%), rgba(12,12,16,.74);
+    border: 1px solid rgba(255,255,255,.2);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 10px 28px rgba(0,0,0,.5);
+    opacity: var(--op); overflow: hidden;
+  }
+  .hist::before { content: ''; position: absolute; left: 22px; right: 22px; top: 0; height: 2px; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  .hsec { display: flex; align-items: center; padding: 0 12px; }
+  .hsec + .hsec { border-left: 1px solid rgba(255,255,255,.1); }
+  .hrank { gap: 9px; }
+  .hrank img { width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.8)); }
+  .hrank .tn { font-size: 12.5px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; color: color-mix(in srgb, var(--accent) 45%, white); white-space: nowrap; }
+  .hrank .sv { font-size: 18px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hrank .sv small { font-size: 10px; color: color-mix(in srgb, var(--accent) 70%, white); margin-left: 3px; }
+  .hgames { gap: 8px; }
+  .hg { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .hg .pt { position: relative; width: 40px; height: 40px; border-radius: 9px; overflow: hidden; border: 2px solid var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent); background: #111; }
+  .hg .pt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hg .pt.loss img { filter: grayscale(.55) brightness(.8); }
+  .hg .dl { font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--c); text-shadow: 0 1px 2px #000; }
+  .hsum { flex-direction: column; justify-content: center; text-align: center; min-width: 74px; }
+  .hsum .wr { font-size: 21px; font-weight: 800; line-height: 1; }
+  .hsum .rec { font-size: 9.5px; font-weight: 700; letter-spacing: .8px; color: rgba(255,255,255,.55); margin: 3px 0 4px; }
+  .hsum .net { font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .win { --c: #4ade80; } .loss { --c: #f87171; }
+  /* Forme "carré" : rang + bilan en haut, les 5 parties en dessous */
+  .hist.square { display: grid; grid-template-columns: auto auto; grid-template-areas: "rank sum" "games games"; padding: 12px 6px 10px; }
+  .hist.square .hrank { grid-area: rank; }
+  .hist.square .hsum { grid-area: sum; }
+  .hist.square .hgames { grid-area: games; justify-content: center; border-left: none; border-top: 1px solid rgba(255,255,255,.1); margin-top: 10px; padding-top: 10px; }
+  /* Forme "colonne" : tout empilé, une partie par ligne */
+  .hist.column { flex-direction: column; padding: 12px 4px; }
+  .hist.column .hsec + .hsec { border-left: none; border-top: 1px solid rgba(255,255,255,.1); margin-top: 10px; padding-top: 10px; }
+  .hist.column .hgames { flex-direction: column; align-items: stretch; gap: 6px; }
+  .hist.column .hg { flex-direction: row; justify-content: space-between; gap: 10px; }
+  .hist.column .hg .pt { width: 34px; height: 34px; border-radius: 8px; }
+  .hist.column .hg .dl { font-size: 13px; }
+  .hist.column .hsum { min-width: 0; }
+  .anim .hist.enter { animation: histIn .55s cubic-bezier(.2,.9,.3,1.1) backwards; }
+  .anim .hist.enter .hg { animation: badgeIn .45s cubic-bezier(.2,.9,.3,1.2) backwards; }
+  .anim .hist.enter .hsum { animation: badgeIn .45s ease .35s backwards; }
+  .anim.leaving .hist { animation: histOut .4s ease forwards !important; }
+  @keyframes histIn { from { opacity: 0; transform: var(--ht) translateX(30px) scale(.97); } }
+  @keyframes histOut { to { opacity: 0; transform: var(--ht) translateX(20px); } }
+
+  .status {
+    position: absolute;
+    padding: 5px 10px; border-radius: 8px;
+    background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.04)), rgba(12,12,16,.7);
+    border: 1px solid rgba(255,255,255,.2);
+    color: #f0f0f4; font-size: 12px; white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0,0,0,.4);
+  }
+  .anim .status { animation: badgeIn .4s ease backwards; }
+  .status::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 7px; background: #ffb347; vertical-align: 1px; animation: pulse 1.4s infinite; }
+  .status.captcha::before, .status.error::before { background: #ff5a5a; animation: none; }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  .calib {
+    position: absolute; transform: translateX(-50%);
+    border: 2px dashed #ffde59; border-radius: 6px;
+    color: #ffde59; font-weight: 800; font-size: 14px; text-align: center;
+    text-shadow: 0 1px 2px #000;
+  }
+  .calib-help {
+    position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%);
+    background: rgba(9,11,20,.85); color: #fff; padding: 8px 12px; border-radius: 8px;
+    border: 1px solid #ffde59; font-size: 12px; line-height: 1.45; max-width: 520px;
+  }
+  .calib-help b { color: #ffde59; }
+
+  /* Mode édition */
+  #root.editing { pointer-events: auto; background: rgba(4,6,12,.38); }
+  .ebox {
+    position: absolute; pointer-events: auto; cursor: move; box-sizing: border-box;
+    border: 2px dashed color-mix(in srgb, var(--accent) 85%, white); border-radius: 12px;
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+    box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 0 22px color-mix(in srgb, var(--accent) 30%, transparent);
+    transition: background .15s;
+  }
+  .ebox:hover, .ebox.drag { background: color-mix(in srgb, var(--accent) 14%, transparent); border-style: solid; }
+  .ebox .elab {
+    position: absolute; left: 10px; top: -13px; padding: 3px 9px; border-radius: 6px;
+    background: var(--accent); color: #fff; font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase;
+    box-shadow: 0 2px 8px rgba(0,0,0,.5); white-space: nowrap;
+  }
+  .ebox .elab em { font-style: normal; font-weight: 600; opacity: .8; margin-left: 6px; text-transform: none; letter-spacing: 0; }
+  .ebox .eh {
+    position: absolute; width: 18px; height: 18px; border-radius: 5px; background: #fff;
+    border: 2px solid var(--accent); box-shadow: 0 2px 6px rgba(0,0,0,.6);
+  }
+  .ebox .eh.br { right: -10px; bottom: -10px; cursor: nwse-resize; }
+  .ebox .eh.tl { left: -10px; top: -10px; cursor: nwse-resize; }
+  .eshape { position: absolute; right: 0; top: -50px; display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(12,12,16,.92); border: 1px solid rgba(255,255,255,.2); box-shadow: 0 2px 8px rgba(0,0,0,.5); cursor: default; }
+  .eshape b { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 6px; color: rgba(255,255,255,.7); cursor: pointer; white-space: nowrap; }
+  .eshape b:hover { background: rgba(255,255,255,.1); color: #fff; }
+  .eshape b.on { background: var(--accent); color: #fff; }
+  .etool {
+    position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); pointer-events: auto;
+    display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 16px 22px; border-radius: 16px;
+    background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,.03)), rgba(12,12,16,.86);
+    border: 1px solid rgba(255,255,255,.2); box-shadow: 0 14px 40px rgba(0,0,0,.6); color: #fff; text-align: center;
+  }
+  .etool.enter { animation: badgeIn .35s cubic-bezier(.2,.9,.3,1.15) backwards; }
+  .etool h3 { margin: 0; font-size: 16px; letter-spacing: .4px; }
+  .etool h3::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 2px; box-shadow: 0 0 8px var(--accent); animation: pulse 1.4s infinite; }
+  .etool p { margin: 0; font-size: 12px; color: rgba(255,255,255,.7); line-height: 1.5; }
+  .etool .ebtns { display: flex; gap: 8px; margin-top: 2px; }
+  .etool button {
+    font: inherit; font-size: 12.5px; font-weight: 700; padding: 7px 16px; border-radius: 9px; cursor: pointer; color: #fff;
+    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18);
+  }
+  .etool button:hover { background: rgba(255,255,255,.16); }
+  .etool button.pri { background: var(--accent); border-color: transparent; }
+  .etool button.pri:hover { filter: brightness(1.12); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const TIERS = {
+  bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Plat', diamond: 'Diamond',
+  obsidian: 'Obsidian', master: 'Master', grandmaster: 'GM', demigod: 'Demigod', deity: 'Deity'
+};
+const PLATFORMS = { steam: 'STEAM', epic: 'EPIC', psn: 'PS', xbl: 'XBOX', switch: 'SWITCH' };
+// Une couleur par groupe : les joueurs d'un même groupe ont la même couleur
+const GROUP_COLORS = ['#3b82f6', '#22c55e', '#f5c542', '#a855f7', '#ec4899', '#16c8d4', '#ff7a1a', '#e5e7eb'];
+const GOD_IMG = g => 'https://cdn.smitesource.com/cdn-cgi/image/width=96,format=auto/Gods/' + g + '/Default/t_GodPortrait_' + g + '.png';
+const RANK_IMG = t => 'https://cdn.smitesource.com/SeasonRankArt/t_FE_SeasonRank_' + t + '.png';
+const DEMO = [
+  { side: 'ally', slot: 0, god: 'Hades', rankSlug: 'diamond', rankImg: RANK_IMG('Diamond'), sr: 3505, platform: 'psn' },
+  { side: 'ally', slot: 1, god: 'Thor', rankSlug: 'diamond', rankImg: RANK_IMG('Diamond'), sr: 3634, platform: 'steam', group: 1, isMe: true },
+  { side: 'ally', slot: 2, god: 'Neith', rankSlug: 'obsidian', rankImg: RANK_IMG('Obsidian'), sr: 3874, platform: 'steam', group: 1 },
+  { side: 'ally', slot: 3, god: 'Bellona', rankSlug: 'platinum', rankImg: RANK_IMG('Platinum'), sr: 3138, platform: 'epic' },
+  { side: 'ally', slot: 4, god: 'Cupid', rankSlug: 'diamond', rankImg: RANK_IMG('Diamond'), sr: 3214, platform: 'steam' },
+  { side: 'enemy', slot: 0, god: 'Ravana', rankSlug: 'platinum', rankImg: RANK_IMG('Platinum'), sr: 2627, platform: 'xbl', group: 3 },
+  { side: 'enemy', slot: 1, god: 'Mordred', rankSlug: 'demigod', rankImg: RANK_IMG('Demigod'), sr: 5588, platform: 'steam', group: 2 },
+  { side: 'enemy', slot: 2, god: 'Janus', rankSlug: 'diamond', rankImg: RANK_IMG('Diamond'), sr: 3356, platform: 'psn', group: 3 },
+  { side: 'enemy', slot: 3, god: 'Geb', rankSlug: 'deity', rankImg: RANK_IMG('Deity'), sr: 7444, platform: 'steam', group: 2 },
+  { side: 'enemy', slot: 4, god: 'Jing Wei', rankSlug: 'grandmaster', rankImg: RANK_IMG('Grandmaster'), sr: 4975, platform: 'steam' }
+];
+const TXT = {
+  fr: { ally: 'Alliés', enemy: 'Ennemis', hist: 'Historique', eTitle: 'Mode édition', eHelp: 'Glisse un bloc pour le déplacer · tire le coin blanc pour le redimensionner<br>Échap ou Entrée pour terminer — tout est enregistré', eReset: 'Réinitialiser', eDone: 'Terminé', shapes: ['▭ Bandeau', '▢ Carré', '▯ Colonne'], wl: '{w}V · {l}D · 5 DERNIÈRES', unknownGod: 'nouveau dieu', calib: '<b>Mode réglage</b> : pour quitter, clic droit sur l’icône près de l’horloge &gt; Quitter le mode réglage. Les badges affichés ici sont un exemple.<br>Les cadres jaunes doivent tomber pile sur les portraits du HUD (A = alliés, E = ennemis).<br>Sinon, ajuste <b>allyX</b>, <b>enemyX</b> et <b>y</b> dans <b>config.json</b>, puis relance le mode réglage.<br>État : ' },
+  en: { ally: 'Allies', enemy: 'Enemies', hist: 'History', eTitle: 'Edit mode', eHelp: 'Drag a block to move it · pull the white corner to resize it<br>Esc or Enter to finish — everything is saved', eReset: 'Reset', eDone: 'Done', shapes: ['▭ Strip', '▢ Square', '▯ Column'], wl: '{w}W · {l}L · LAST 5', unknownGod: 'new god', calib: '<b>Calibration mode</b>: to leave, right-click the tray icon &gt; Leave calibration mode. The badges shown are an example.<br>The yellow frames must sit on the HUD portraits (A = allies, E = enemies).<br>Otherwise, adjust <b>allyX</b>, <b>enemyX</b> and <b>y</b> in <b>config.json</b>, then restart calibration mode.<br>Status: ' },
+  es: { ally: 'Aliados', enemy: 'Enemigos', hist: 'Historial', eTitle: 'Modo edición', eHelp: 'Arrastra un bloque para moverlo · tira de la esquina blanca para cambiar su tamaño<br>Esc o Intro para terminar — todo se guarda', eReset: 'Restablecer', eDone: 'Listo', shapes: ['▭ Banda', '▢ Cuadrado', '▯ Columna'], wl: '{w}V · {l}D · ÚLTIMAS 5', unknownGod: 'dios nuevo', calib: '<b>Modo ajuste</b>: para salir, clic derecho en el icono junto al reloj &gt; Salir del modo ajuste. Las insignias son un ejemplo.<br>Los marcos amarillos deben caer sobre los retratos del HUD (A = aliados, E = enemigos).<br>Si no, ajusta <b>allyX</b>, <b>enemyX</b> e <b>y</b> en <b>config.json</b> y vuelve a abrir el modo ajuste.<br>Estado: ' }
+};
+
+// Estimation du SR gagné / perdu, d'après 630 résultats de parties classées (SmiteSource, saison 0 split 4).
+// Base selon le SR du joueur, puis ajustement selon l'écart de SR moyen entre son équipe et l'adversaire
+// (mesuré : -1,1 SR par 100 SR d'avance en cas de victoire, -0,52 en cas de défaite).
+const SR_WIN = [[1500, 72], [2250, 63], [2750, 59], [3250, 57.5], [3750, 57], [4250, 56.5], [5000, 56]];
+const SR_LOSS = [[1750, -53], [2250, -54], [2750, -54], [3250, -54.5], [3750, -57], [4250, -60], [4750, -60], [5500, -61], [6250, -63]];
+function interp(t, x) {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (x <= t[i][0]) { const [x0, y0] = t[i - 1], [x1, y1] = t[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); }
+  return t[t.length - 1][1];
+}
+const GAP_WIN = -1.1, GAP_LOSS = -0.52;   // par tranche de 100 SR d'écart (équipe - adversaires)
+const srEstimate = (sr, gap) => {
+  const g = Math.max(-1500, Math.min(1500, gap || 0)) / 100;
+  return { win: Math.max(1, Math.round(interp(SR_WIN, sr) + GAP_WIN * g)), loss: Math.min(-1, Math.round(interp(SR_LOSS, sr) + GAP_LOSS * g)) };
+};
+// SR moyen de chaque équipe (joueurs dont le SR est connu)
+function teamAvg(players, side) {
+  const v = players.filter(p => p.side === side && p.sr != null).map(p => p.sr);
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+function tierName(slug) {
+  if (!slug) return '—';
+  const base = String(slug).toLowerCase().replace(/[-\d]+$/, '');
+  return TIERS[base] || (base.charAt(0).toUpperCase() + base.slice(1));
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+
+// Panneau "5 dernières parties", en bas à droite
+const DEMO_HISTORY = { rank: { tier: 'diamond', div: 2, sr: 3599 }, rankImg: RANK_IMG('Diamond'), games: [
+  { god: 'Thor', win: false, delta: -64 }, { god: 'Ymir', win: true, delta: 49 }, { god: 'Hades', win: true, delta: 67 },
+  { god: 'Neith', win: true, delta: 57 }, { god: 'Aphrodite', win: true, delta: 67 }].map(g => Object.assign(g, { godImg: GOD_IMG(g.god) })) };
+let histSeen = null;
+
+function renderHistory(root, s, L, ratio, t) {
+  const h = s.history || (s.calibrate || s.edit ? DEMO_HISTORY : null);
+  if (!h || !h.games || !h.games.length) { histSeen = null; return; }
+  const sc = ratio * (L.badgeScale || 1) * (L.historyScale || 1.3);
+  const box = el('div', 'hist');
+  if (L.historyShape === 'square' || L.historyShape === 'column') box.classList.add(L.historyShape);
+  const key = (h.at || 'demo') + ':' + h.games.length;
+  if (histSeen !== key) box.classList.add('enter');
+  histSeen = key;
+  const tr = 'scale(' + sc + ')';
+  box.style.transform = tr;
+  box.style.setProperty('--ht', tr);
+  box.style.right = ((L.historyRight != null ? L.historyRight : 28) * ratio) + 'px';
+  box.style.bottom = ((L.historyBottom != null ? L.historyBottom : 28) * ratio) + 'px';
+
+  // Rang actuel
+  const r = el('div', 'hsec hrank');
+  if (h.rankImg) { const im = el('img'); im.src = h.rankImg; im.onerror = () => im.remove(); r.appendChild(im); }
+  const rt = el('div');
+  const rk = h.rank || {};
+  rt.appendChild(el('div', 'tn', (TIERS[rk.tier] && rk.tier !== 'platinum' && rk.tier !== 'grandmaster' ? TIERS[rk.tier] : (rk.tier || '')) + (rk.div ? ' ' + rk.div : '')));
+  const cur = h.games[0] && h.games[0].srAfter != null ? h.games[0].srAfter : rk.sr;
+  const sv = el('div', 'sv', cur != null ? cur.toLocaleString('fr-FR').replace(/\s/g, ' ') : '—');
+  sv.appendChild(el('small', null, 'SR'));
+  rt.appendChild(sv);
+  r.appendChild(rt);
+  box.appendChild(r);
+
+  // 5 parties (la plus récente à gauche)
+  const g = el('div', 'hsec hgames');
+  h.games.slice(0, 5).forEach((x, i) => {
+    const c = el('div', 'hg ' + (x.win ? 'win' : 'loss'));
+    c.style.animationDelay = (150 + i * 70) + 'ms';
+    const pt = el('div', 'pt ' + (x.win ? 'win' : 'loss'));
+    if (x.godImg) { const im = el('img'); im.src = x.godImg; im.alt = x.god || ''; im.onerror = () => im.remove(); pt.appendChild(im); }
+    pt.title = x.god || '';
+    c.appendChild(pt);
+    c.appendChild(el('div', 'dl', x.delta == null ? '—' : (x.delta > 0 ? '+' : x.delta < 0 ? '−' : '') + Math.abs(x.delta)));
+    g.appendChild(c);
+  });
+  box.appendChild(g);
+
+  // Bilan
+  const games = h.games.slice(0, 5);
+  const w = games.filter(x => x.win).length, l = games.length - w;
+  const net = games.reduce((a, x) => a + (x.delta || 0), 0);
+  const sum = el('div', 'hsec hsum ' + (w * 2 >= games.length ? 'win' : 'loss'));
+  const wr = el('div', 'wr', Math.round(100 * w / games.length) + '%'); wr.style.color = 'var(--c)';
+  sum.appendChild(wr);
+  sum.appendChild(el('div', 'rec', t.wl.replace('{w}', w).replace('{l}', l)));
+  const ne = el('div', 'net', (net > 0 ? '+' : net < 0 ? '−' : '') + Math.abs(net) + ' SR');
+  ne.style.color = net >= 0 ? '#4ade80' : '#f87171';
+  sum.appendChild(ne);
+  box.appendChild(sum);
+  root.appendChild(box);
+  return box;
+}
+
+let seen = new Set();    // badges déjà affichés : seuls les nouveaux s'animent
+
+let last = null;     // dernier état reçu (pour redessiner pendant un glisser)
+let edit = null;     // mode édition : positions / tailles en cours de modification
+let drag = null;
+let toolSeen = false;
+const EDIT_DEFAULTS = { allyDX: 0, allyDY: 0, allyScale: 1, enemyDX: 0, enemyDY: 0, enemyScale: 1, historyRight: 28, historyBottom: 28, historyScale: 1.3, historyShape: 'row' };
+
+function render(s) {
+  last = s;
+  if (s.edit && !edit) edit = {};
+  if (!s.edit) { edit = null; drag = null; toolSeen = false; }
+  const cfg = s.config || {};
+  const root = document.getElementById('root');
+  const anim = cfg.animations !== false;
+  document.documentElement.style.setProperty('--accent', cfg.accent || '#e0102f');
+  document.documentElement.style.setProperty('--op', String(Math.min(1, Math.max(0.3, (cfg.opacity || 90) / 100))));
+  root.classList.toggle('anim', anim && !s.edit);   // pas d'animation d'entrée pendant l'édition (cadres exacts)
+
+  root.classList.toggle('editing', !!s.edit);
+  if (s.hiding) { root.classList.add('leaving'); seen = new Set(); histSeen = null; return; }
+  root.classList.remove('leaving');
+  root.innerHTML = '';
+  if (!s.visible) { seen = new Set(); histSeen = null; return; }
+
+  const t = TXT[cfg.lang] || TXT.fr;
+  const L = Object.assign({}, cfg.layout || {}, edit || {});
+  const ratio = s.screenWidth / (L.baseWidth || 2560);
+  const scale = ratio * (L.badgeScale || 1);
+  const xs = { ally: L.allyX || [], enemy: L.enemyX || [] };
+  const top = (L.y || 110) * ratio;
+  const players = (s.calibrate || s.edit) && !(s.players || []).length ? DEMO : (s.players || []);
+  // Décalage / taille de chaque équipe (mode édition). Taille appliquée autour du centre du groupe.
+  const grpPos = side => {
+    const k = L[side + 'Scale'] || 1, arr = xs[side];
+    const cx = arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+    return { k, x: x => ((cx + (x - cx) * k) + (L[side + 'DX'] || 0)) * ratio, top: top + (L[side + 'DY'] || 0) * ratio };
+  };
+  const gp = { ally: grpPos('ally'), enemy: grpPos('enemy') };
+  const showBadges = s.edit || !s.hideBadges;
+
+  if (s.calibrate) {
+    for (const side of ['ally', 'enemy']) {
+      xs[side].forEach((x, i) => {
+        const c = el('div', 'calib', (side === 'ally' ? 'A' : 'E') + (i + 1));
+        c.style.left = (x * ratio) + 'px';
+        c.style.top = (2 * ratio) + 'px';
+        c.style.width = (86 * ratio) + 'px';
+        c.style.height = (52 * ratio) + 'px';
+        c.style.lineHeight = (52 * ratio) + 'px';
+        root.appendChild(c);
+      });
+    }
+    const help = el('div', 'calib-help');
+    help.innerHTML = t.calib;
+    help.appendChild(document.createTextNode(s.message || s.status));
+    root.appendChild(help);
+  }
+
+  // Barre du chrono de masquage automatique
+  const ah = s.autoHide;
+  const remain = ah ? ah.until - Date.now() : 0;
+  const nextSeen = new Set();
+  let n = 0;
+  const order = [...players].sort((a, b) => (a.side === b.side ? a.slot - b.slot : a.side === 'ally' ? -1 : 1));
+
+  for (const p of order) {
+    const x = (xs[p.side] || [])[p.slot];
+    if (x == null || !showBadges) continue;
+    const G = gp[p.side];
+    const key = p.side + p.slot + ':' + (p.name || p.god);
+    nextSeen.add(key);
+    const isNew = !seen.has(key);
+    const slot = el('div', 'slot' + (isNew ? ' enter' : ''));
+    slot.dataset.side = p.side;
+    slot.style.left = G.x(x) + 'px';
+    slot.style.top = G.top + 'px';
+    slot.style.transform = 'translateX(-50%) scale(' + (scale * G.k) + ')';
+    const b = el('div', 'badge' + (p.isMe ? ' me' : ''));
+    const delay = isNew ? (n++ * 45) : 0;
+    b.style.animationDelay = delay + 'ms';
+
+    const grp = p.group || p.party;
+    if (cfg.showParty !== false && grp != null) {
+      const gcs = Array.isArray(cfg.groupColors) && cfg.groupColors.length ? cfg.groupColors : GROUP_COLORS;
+      b.style.setProperty('--g', gcs[(grp - 1) % gcs.length]);
+      b.appendChild(el('div', 'party'));
+    }
+
+    const l1 = el('div', 'line1');
+    if (p.rankImg) {
+      const img = el('img', 'emblem');
+      img.src = p.rankImg;
+      img.onerror = () => img.remove();
+      l1.appendChild(img);
+    }
+    l1.appendChild(el('span', 'tier', tierName(p.rankSlug)));
+    b.appendChild(l1);
+    const sr = el('div', 'sr', p.sr != null ? p.sr.toLocaleString('fr-FR').replace(/\s/g, ' ') : '?');
+    sr.appendChild(el('small', null, 'SR'));
+    b.appendChild(sr);
+    if (cfg.srEstimate !== false && p.sr != null && (p.isMe || cfg.srEstimateAll)) {
+      const own = teamAvg(players, p.side), opp = teamAvg(players, p.side === 'ally' ? 'enemy' : 'ally');
+      const e = srEstimate(p.sr, own != null && opp != null ? own - opp : 0), est = el('div', 'est');
+      est.append(el('span', 'up', '+' + e.win), el('i', null, '/'), el('span', 'dn', '−' + Math.abs(e.loss)));
+      b.appendChild(est);
+    }
+
+    const l2 = el('div', 'line2');
+    if (cfg.showPlatform !== false) {
+      if (PLATFORMS[p.platform]) l2.appendChild(el('span', 'plat', PLATFORMS[p.platform]));
+      else if (s.status === 'complete') l2.appendChild(el('span', 'plat unk', '…'));
+    }
+    if (cfg.showParty !== false && grp != null) l2.appendChild(el('span', 'grp', 'G' + grp));
+    b.appendChild(l2);
+
+    if (p.roleUnknown) b.appendChild(el('div', 'god guess', '? ' + (p.god || t.unknownGod)));
+    else if (cfg.showGodName) b.appendChild(el('div', 'god', p.god || ''));
+
+    if (ah && remain > 0) {
+      const tm = el('div', 'timer');
+      const i = el('i');
+      i.style.animationDuration = ah.total + 'ms';
+      i.style.animationDelay = -(ah.total - remain) + 'ms';
+      tm.appendChild(i);
+      b.appendChild(tm);
+    }
+    const sh = el('div', 'shine');
+    sh.style.animationDelay = (delay + 250) + 'ms';
+    b.appendChild(sh);
+    slot.appendChild(b);
+    root.appendChild(slot);
+  }
+  seen = nextSeen;
+
+  let histBox = null;
+  if (s.edit || (cfg.showHistory !== false && s.status !== 'sleep' && !s.hideHistory)) histBox = renderHistory(root, s, L, ratio, t);
+  else histSeen = null;
+  if (s.edit) { renderEdit(root, t, L, histBox); return; }
+
+  // Petit message d'état sous les alliés (seulement s'il y a quelque chose à dire)
+  const showStatus = s.calibrate || ['waiting', 'partial', 'captcha', 'error'].includes(s.status);
+  if (showStatus && s.message) {
+    const st = el('div', 'status ' + s.status, s.message);
+    const x0 = gp.ally.x(xs.ally[0] || 176);
+    st.style.left = (x0 - 43 * scale) + 'px';
+    st.style.top = (gp.ally.top + (players.length && showBadges ? 76 : 0) * scale) + 'px';
+    st.style.fontSize = (12 * scale) + 'px';
+    root.appendChild(st);
+  }
+}
+
+// ---------------------------------------------------------------- mode édition
+function renderEdit(root, t, L, histBox) {
+  const pad = 10;
+  const frame = (part, r, corner, info) => {
+    let b;
+    b = el('div', 'ebox' + (drag && drag.part === part ? ' drag' : ''));
+    b.style.left = (r.left - pad) + 'px'; b.style.top = (r.top - pad) + 'px';
+    b.style.width = (r.width + pad * 2) + 'px'; b.style.height = (r.height + pad * 2) + 'px';
+    const lab = el('div', 'elab', t[part === 'history' ? 'hist' : part]);
+    lab.appendChild(el('em', null, info));
+    b.appendChild(lab);
+    const h = el('div', 'eh ' + corner);
+    b.appendChild(h);
+    b.addEventListener('mousedown', e => startDrag(e, part, e.target === h ? 'size' : 'move', r, L));
+    root.appendChild(b);
+    return b;
+  };
+  for (const side of ['ally', 'enemy']) {
+    const rs = [...root.querySelectorAll('.slot[data-side="' + side + '"] .badge')].map(x => x.getBoundingClientRect());
+    if (!rs.length) continue;
+    const l = Math.min(...rs.map(r => r.left)), tp = Math.min(...rs.map(r => r.top));
+    const rr = Math.max(...rs.map(r => r.right)), bt = Math.max(...rs.map(r => r.bottom));
+    frame(side, { left: l, top: tp, width: rr - l, height: bt - tp }, 'br', Math.round((L[side + 'Scale'] || 1) * 100) + '%');
+  }
+  if (histBox) {
+    const hb = frame('history', histBox.getBoundingClientRect(), 'tl', Math.round((L.historyScale || 1.3) / 1.3 * 100) + '%');
+    // Choix de la forme : bandeau / carré / colonne
+    const sh = el('div', 'eshape');
+    ['row', 'square', 'column'].forEach((k, i) => {
+      const o = el('b', (L.historyShape || 'row') === k ? 'on' : '', t.shapes[i]);
+      o.addEventListener('mousedown', e => e.stopPropagation());
+      o.onclick = () => { edit.historyShape = k; window.overlay.setLayout({ historyShape: k }); render(last); };
+      sh.appendChild(o);
+    });
+    sh.addEventListener('mousedown', e => e.stopPropagation());
+    hb.appendChild(sh);
+  }
+
+  const tool = el('div', 'etool' + (toolSeen ? '' : ' enter'));
+  toolSeen = true;
+  tool.appendChild(el('h3', null, t.eTitle));
+  const p = el('p'); p.innerHTML = t.eHelp; tool.appendChild(p);
+  const bs = el('div', 'ebtns');
+  const reset = el('button', null, t.eReset);
+  reset.onclick = () => {
+    edit = Object.assign({}, EDIT_DEFAULTS);
+    window.overlay.setLayout(Object.fromEntries(Object.keys(EDIT_DEFAULTS).map(k => [k, null])));
+    render(last);
+  };
+  const done = el('button', 'pri', t.eDone);
+  done.onclick = () => window.overlay.editDone();
+  bs.append(reset, done);
+  tool.appendChild(bs);
+  if (drag) { tool.style.opacity = '.25'; tool.style.pointerEvents = 'none'; }
+  root.appendChild(tool);
+}
+
+function startDrag(e, part, mode, r, L) {
+  if (e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  const k = part === 'history' ? 'history' : part;
+  drag = {
+    part, mode, x: e.clientX, y: e.clientY, w: r.width,
+    dx: L[k + 'DX'] || 0, dy: L[k + 'DY'] || 0, sc: L[k + 'Scale'] || (part === 'history' ? 1.3 : 1),
+    right: L.historyRight != null ? L.historyRight : 28, bottom: L.historyBottom != null ? L.historyBottom : 28
+  };
+  render(last);
+}
+
+window.addEventListener('mousemove', e => {
+  if (!drag || !last || !edit) return;
+  const cfg = last.config || {}, lay = cfg.layout || {};
+  const ratio = last.screenWidth / (lay.baseWidth || 2560);
+  const mx = e.clientX - drag.x, my = e.clientY - drag.y;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  if (drag.part === 'history') {
+    if (drag.mode === 'move') { edit.historyRight = Math.round(drag.right - mx / ratio); edit.historyBottom = Math.round(drag.bottom - my / ratio); }
+    else edit.historyScale = +clamp(drag.sc * (drag.w - mx) / drag.w, 0.5, 4).toFixed(2);
+  } else {
+    const p = drag.part;
+    if (drag.mode === 'move') { edit[p + 'DX'] = Math.round(drag.dx + mx / ratio); edit[p + 'DY'] = Math.round(drag.dy + my / ratio); }
+    else edit[p + 'Scale'] = +clamp(drag.sc * (drag.w + 2 * mx) / drag.w, 0.4, 3).toFixed(2);   // grandit autour du centre
+  }
+  render(last);
+});
+
+window.addEventListener('mouseup', () => {
+  if (!drag) return;
+  const p = drag.part;
+  const keys = p === 'history' ? ['historyRight', 'historyBottom', 'historyScale'] : [p + 'DX', p + 'DY', p + 'Scale'];
+  const patch = {};
+  keys.forEach(k => { if (edit && edit[k] != null) patch[k] = edit[k]; });
+  drag = null;
+  if (Object.keys(patch).length) window.overlay.setLayout(patch);
+  render(last);
+});
+
+window.addEventListener('keydown', e => {
+  if (!last || !last.edit) return;
+  if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); window.overlay.editDone(); }
+});
+
+window.overlay.onState(render);
+window.overlay.ready();
+</script>
+</body>
+</html>

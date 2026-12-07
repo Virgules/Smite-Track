@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'">
+<title>matcher</title>
+</head>
+<body>
+<script>
+// Fenêtre cachée : compare les portraits du HUD (capture d'écran) aux icônes des dieux de tracker.gg.
+// Pour chaque équipe on connaît déjà les 5 dieux : il suffit de trouver lequel est sous quel portrait.
+// main.js appelle window.runMatch(job) via executeJavaScript.
+
+const N = 32;   // taille de travail des images
+
+function b64ToBlob(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes]);
+}
+
+async function loadBitmap(b64) {
+  return createImageBitmap(b64ToBlob(b64));
+}
+
+function pixels(bmp, sx, sy, sw, sh) {
+  const c = new OffscreenCanvas(N, N);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, sx, sy, sw, sh, 0, 0, N, N);
+  return g.getImageData(0, 0, N, N).data;
+}
+
+// Histogramme teinte/saturation (+ 4 cases de gris) : peu sensible au cadrage et à la luminosité
+const HUE = 12, SAT = 2, GRAY = 4, BINS = HUE * SAT + GRAY;
+function histogram(px) {
+  const h = new Float64Array(BINS);
+  let n = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i] / 255, gg = px[i + 1] / 255, b = px[i + 2] / 255;
+    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), d = mx - mn;
+    const v = mx, s = mx ? d / mx : 0;
+    if (v < 0.08) continue;                       // noir : ne dit rien
+    let bin;
+    if (s < 0.22) bin = HUE * SAT + Math.min(GRAY - 1, Math.floor(v * GRAY));
+    else {
+      let hue = 0;
+      if (mx === r) hue = ((gg - b) / d + 6) % 6;
+      else if (mx === gg) hue = (b - r) / d + 2;
+      else hue = (r - gg) / d + 4;
+      bin = Math.min(HUE - 1, Math.floor(hue / 6 * HUE)) * SAT + (s < 0.55 ? 0 : 1);
+    }
+    h[bin]++; n++;
+  }
+  if (n) for (let i = 0; i < BINS; i++) h[i] /= n;
+  return h;
+}
+
+// Couleurs moyennes sur une grille 4x4 : un peu de structure en plus
+function grid(px) {
+  const G = 4, cell = N / G, out = new Float64Array(G * G * 3);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (y * N + x) * 4, k = (Math.floor(y / cell) * G + Math.floor(x / cell)) * 3;
+    out[k] += px[i]; out[k + 1] += px[i + 1]; out[k + 2] += px[i + 2];
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= cell * cell;
+  return out;
+}
+
+function similarity(a, b) {
+  let bc = 0;
+  for (let i = 0; i < BINS; i++) bc += Math.sqrt(a.hist[i] * b.hist[i]);
+  let diff = 0;
+  for (let i = 0; i < a.grid.length; i++) diff += Math.abs(a.grid[i] - b.grid[i]);
+  const gridSim = 1 - diff / a.grid.length / 255;
+  return 0.8 * bc + 0.2 * gridSim;
+}
+
+function features(bmp, sx, sy, sw, sh) {
+  const px = pixels(bmp, sx, sy, sw, sh);
+  let sum = 0;
+  for (let i = 0; i < px.length; i += 4) sum += px[i] + px[i + 1] + px[i + 2];
+  return { hist: histogram(px), grid: grid(px), brightness: sum / (px.length / 4) / 3 };
+}
+
+// --- Forme : le portrait du HUD montre plus large que l'icône tracker.gg (tête + épaules + décor).
+// On fait donc glisser le centre de l'icône (le visage) sur tout le portrait, à plusieurs tailles,
+// et on garde la meilleure corrélation. Peu sensible au gris des joueurs morts.
+const RH = 36;                                   // hauteur de travail du portrait HUD
+const T_FRACS = [0.55, 0.62, 0.69, 0.76, 0.83, 0.90, 0.95, 1.0];   // taille du visage / hauteur du portrait
+
+function gray(bmp, sx, sy, sw, sh, W, H) {
+  const c = new OffscreenCanvas(W, H);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, sx, sy, sw, sh, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H).data;
+  const out = new Float32Array(W * H);
+  for (let i = 0; i < out.length; i++) out[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+  return out;
+}
+
+function zeroMeanUnit(a) {
+  let m = 0;
+  for (const v of a) m += v;
+  m /= a.length;
+  let n = 0;
+  const out = new Float32Array(a.length);
+  for (let i = 0; i < a.length; i++) { out[i] = a[i] - m; n += out[i] * out[i]; }
+  n = Math.sqrt(n) || 1;
+  for (let i = 0; i < out.length; i++) out[i] /= n;
+  return out;
+}
+
+// Visage de l'icône (carré central) à chaque taille essayée, normalisé
+function iconTemplates(bmp, crop) {
+  const c = crop || 0.45;
+  const s = Math.min(bmp.width, bmp.height) * c;
+  const sx = (bmp.width - s) / 2, sy = (bmp.height - s) * 0.4;
+  return T_FRACS.map(f => {
+    const T = Math.max(6, Math.round(RH * f));
+    return { T, px: zeroMeanUnit(gray(bmp, sx, sy, s, s, T, T)) };
+  });
+}
+
+function hudRegion(bmp, b) {
+  const W = Math.round(RH * b.w / b.h);
+  return { W, H: RH, px: gray(bmp, b.x, b.y, b.w, b.h, W, RH) };
+}
+
+function bestCorrelation(region, templates) {
+  let best = -1;
+  const { W, H, px } = region;
+  for (const { T, px: tp } of templates) {
+    const n = T * T;
+    for (let oy = 0; oy + T <= H; oy++) {
+      for (let ox = 0; ox + T <= W; ox++) {
+        let sw = 0, sw2 = 0, stw = 0;
+        for (let y = 0; y < T; y++) {
+          const row = (oy + y) * W + ox, trow = y * T;
+          for (let x = 0; x < T; x++) {
+            const w = px[row + x];
+            sw += w; sw2 += w * w; stw += tp[trow + x] * w;
+          }
+        }
+        const v = sw2 - sw * sw / n;
+        if (v <= 1e-6) continue;
+        const ncc = stw / Math.sqrt(v);
+        if (ncc > best) best = ncc;
+      }
+    }
+  }
+  return best;
+}
+
+function permutations(a) {
+  if (a.length <= 1) return [a];
+  const out = [];
+  a.forEach((x, i) => permutations([...a.slice(0, i), ...a.slice(i + 1)]).forEach(p => out.push([x, ...p])));
+  return out;
+}
+
+// matrix[slot][candidat] -> meilleure affectation, et écart avec la 2e meilleure
+function bestAssignment(matrix) {
+  const n = matrix.length;
+  const perms = permutations([...Array(n).keys()]);
+  const scored = perms.map(p => ({ p, s: p.reduce((acc, c, slot) => acc + matrix[slot][c], 0) }))
+    .sort((x, y) => y.s - x.s);
+  const best = scored[0], second = scored[1] || { s: 0 };
+  return { perm: best.p, score: best.s / n, margin: (best.s - second.s) / n };
+}
+
+window.runMatch = async function (job) {
+  const strip = await loadBitmap(job.strip);
+  const result = { sides: {}, debugPng: null };
+
+  // Image de contrôle : la bande capturée, les zones lues, et l'icône retenue sous chaque portrait
+  const dbg = new OffscreenCanvas(strip.width, strip.height + 70);
+  const dg = dbg.getContext('2d');
+  dg.fillStyle = '#000'; dg.fillRect(0, 0, dbg.width, dbg.height);
+  dg.drawImage(strip, 0, 0);
+
+  for (const side of ['ally', 'enemy']) {
+    const boxes = job.boxes.filter(b => b.side === side);
+    const icons = job.icons[side] || [];
+    if (boxes.length !== 5 || icons.length !== 5) continue;
+    const pboxes = (job.pboxes || job.boxes).filter(b => b.side === side);
+    const hud = boxes.map((b, k) => ({
+      f: features(strip, b.x, b.y, b.w, b.h),
+      region: hudRegion(strip, pboxes[k])
+    }));
+    const cand = [];
+    const aspect = boxes[0].w / boxes[0].h;
+    for (const ic of icons) {
+      // Plusieurs images de référence par dieu : icône tracker.gg, portrait du jeu, portrait appris
+      const refs = [];
+      for (const b64 of [ic.b64, ...(ic.extra || [])]) {
+        if (!b64) continue;
+        try {
+          const bmp = await loadBitmap(b64);
+          // centre de l'image (le visage), au même format que la zone lue dans le HUD
+          const w = bmp.width * 0.86, h = Math.min(bmp.height * 0.86, w / aspect);
+          const x = (bmp.width - w) / 2, y = Math.max(0, bmp.height * 0.42 - h / 2);
+          refs.push({ bmp, f: features(bmp, x, y, w, h), tpl: iconTemplates(bmp, job.iconCrop) });
+        } catch (e) { /* image illisible : ignorée */ }
+      }
+      cand.push({ god: ic.god, refs, bmp: refs.length ? refs[refs.length > 1 ? 1 : 0].bmp : null });
+    }
+    const wShape = job.shapeWeight != null ? job.shapeWeight : 0.4;
+    const score = (h, r) => wShape * Math.max(0, bestCorrelation(h.region, r.tpl)) + (1 - wShape) * similarity(h.f, r.f);
+    const matrix = hud.map(h => cand.map(c => c.refs.length ? Math.max(...c.refs.map(r => score(h, r))) : 0));
+    const a = bestAssignment(matrix);
+    result.sides[side] = {
+      order: a.perm.map(c => cand[c].god),
+      score: a.score,
+      margin: a.margin,
+      matrix: matrix.map(r => r.map(v => Math.round(v * 1000) / 1000)),
+      gods: cand.map(c => c.god),
+      hasRef: cand.map(c => c.refs.length > 0),
+      dark: hud.map(f => f.brightness < 25)
+    };
+    // Portraits du HUD découpés (pour l'apprentissage), en JPEG
+    if (job.wantCrops) {
+      result.sides[side].crops = [];
+      for (const pb of pboxes) {
+        const c = new OffscreenCanvas(88, Math.round(88 * pb.h / pb.w));
+        const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
+        g.drawImage(strip, pb.x, pb.y, pb.w, pb.h, 0, 0, c.width, c.height);
+        const buf = new Uint8Array(await (await c.convertToBlob({ type: 'image/jpeg', quality: 0.88 })).arrayBuffer());
+        let s = '';
+        for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+        result.sides[side].crops.push(btoa(s));
+      }
+    }
+    boxes.forEach((b, slot) => {
+      dg.strokeStyle = '#ffde59'; dg.lineWidth = 2;
+      dg.strokeRect(b.x, b.y, b.w, b.h);
+      const bm = cand[a.perm[slot]].bmp;
+      if (bm) dg.drawImage(bm, b.x, strip.height + 4, 60, 60);
+    });
+  }
+  const blob = await dbg.convertToBlob({ type: 'image/png' });
+  const buf = new Uint8Array(await blob.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+  result.debugPng = btoa(s);
+  return result;
+};
+</script>
+</body>
+</html>
